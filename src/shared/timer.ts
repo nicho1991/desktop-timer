@@ -61,7 +61,6 @@ export interface WidgetMove {
 
 export interface WidgetPress {
   readonly pressInstant: number;
-  readonly pressPoint: WidgetPoint;
   readonly lastPoint: WidgetPoint;
   readonly isDragging: boolean;
 }
@@ -92,7 +91,7 @@ export function pressWidget(
 ): WidgetState {
   return {
     timer: state.timer,
-    press: { pressInstant, pressPoint: point, lastPoint: point, isDragging: false },
+    press: { pressInstant, lastPoint: point, isDragging: false },
   };
 }
 

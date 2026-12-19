@@ -111,8 +111,11 @@ function pointerPoint(event: PointerEvent): WidgetPoint {
 // Dragging is driven by pointer events plus the bridge rather than a CSS
 // app-region drag, so presses still reach the gesture logic.
 widget.addEventListener('pointerdown', (event: PointerEvent) => {
-  if (event.button !== 0 || state.press !== null) {
+  if (event.button !== 0) {
     return;
+  }
+  if (state.press?.isDragging === true) {
+    window.desktopTimer.setDragging(false);
   }
   pressedPointerId = event.pointerId;
   try {
@@ -120,7 +123,9 @@ widget.addEventListener('pointerdown', (event: PointerEvent) => {
   } catch {
     // The window-level listeners still see pointer events without capture.
   }
-  state = pressWidget(state, Date.now(), pointerPoint(event));
+  // A press that never saw its release (for example one released over the
+  // click-through margin) is dropped rather than left stuck in place.
+  state = pressWidget(cancelPress(state), Date.now(), pointerPoint(event));
 });
 
 window.addEventListener('pointermove', (event: PointerEvent) => {
