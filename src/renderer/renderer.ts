@@ -1,3 +1,5 @@
+import { DEFAULT_ACCENT_COLOR, DEFAULT_DOUBLE_CLICK_INTERVAL_MS } from '../shared/defaults.js';
+import type { Point } from '../shared/geometry.js';
 import {
   advanceTimer,
   cancelPress,
@@ -9,10 +11,8 @@ import {
   releaseWidget,
   widgetState,
 } from '../shared/timer.js';
-import type { TimerStatus, WidgetPoint, WidgetState } from '../shared/timer.js';
+import type { TimerStatus, WidgetState } from '../shared/timer.js';
 
-const ACCENT_PATTERN = /^#[0-9a-f]{6}$/i;
-const DEFAULT_DOUBLE_CLICK_INTERVAL_MS = 400;
 const TICK_INTERVAL_MS = 1000;
 
 const widgetElement = document.querySelector<HTMLButtonElement>('#widget');
@@ -25,16 +25,17 @@ if (widgetElement === null || elapsedLookup === null) {
 const widget: HTMLButtonElement = widgetElement;
 const elapsedElement: HTMLElement = elapsedLookup;
 
+// The default Accent applies until the KDE Accent arrives from the main process.
+document.documentElement.style.setProperty('--accent', DEFAULT_ACCENT_COLOR);
+
 let state: WidgetState = widgetState(idleTimer());
 let doubleClickIntervalMs = DEFAULT_DOUBLE_CLICK_INTERVAL_MS;
-let startCheckTimeout: number | undefined;
+let pendingClickTimeout: number | undefined;
 let tickTimeout: number | undefined;
 let pressedPointerId: number | null = null;
 
 function applyAccentColor(accentColor: string): void {
-  if (ACCENT_PATTERN.test(accentColor)) {
-    document.documentElement.style.setProperty('--accent', accentColor);
-  }
+  document.documentElement.style.setProperty('--accent', accentColor);
 }
 
 function notifyStatus(status: TimerStatus): void {
@@ -49,9 +50,9 @@ function render(now: number): void {
 }
 
 function clearScheduledWork(): void {
-  if (startCheckTimeout !== undefined) {
-    window.clearTimeout(startCheckTimeout);
-    startCheckTimeout = undefined;
+  if (pendingClickTimeout !== undefined) {
+    window.clearTimeout(pendingClickTimeout);
+    pendingClickTimeout = undefined;
   }
   if (tickTimeout !== undefined) {
     window.clearTimeout(tickTimeout);
@@ -64,11 +65,11 @@ function schedule(): void {
   const now = Date.now();
 
   // A pending click can be settled while Running too (it closes the Reset
-  // window), so the start check is scheduled alongside the Elapsed tick.
+  // window), so the pending-click check is scheduled alongside the Elapsed tick.
   if (state.timer.pendingClickInstant !== null) {
     const delay = Math.max(0, state.timer.pendingClickInstant + doubleClickIntervalMs - now);
-    startCheckTimeout = window.setTimeout(() => {
-      startCheckTimeout = undefined;
+    pendingClickTimeout = window.setTimeout(() => {
+      pendingClickTimeout = undefined;
       updateFromClock();
     }, delay);
   }
@@ -105,7 +106,7 @@ function updateFromClock(): void {
   );
 }
 
-function pointerPoint(event: PointerEvent): WidgetPoint {
+function pointerPoint(event: PointerEvent): Point {
   return { x: event.screenX, y: event.screenY };
 }
 
@@ -118,6 +119,7 @@ widget.addEventListener('pointerdown', (event: PointerEvent) => {
   if (state.press?.isDragging === true) {
     window.desktopTimer.setDragging(false);
   }
+  window.desktopTimer.setPressActive(true);
   pressedPointerId = event.pointerId;
   try {
     widget.setPointerCapture(event.pointerId);
@@ -134,7 +136,7 @@ window.addEventListener('pointermove', (event: PointerEvent) => {
   if (pressedPointerId !== event.pointerId || press === null) {
     return;
   }
-  const dragged = dragWidget(state, Date.now(), pointerPoint(event), doubleClickIntervalMs);
+  const dragged = dragWidget(state, pointerPoint(event));
   state = dragged.state;
 
   if (dragged.state.press?.isDragging === true && !press.isDragging) {
@@ -152,13 +154,12 @@ function endPress(event: PointerEvent, isCancelled: boolean): void {
   const wasDragging = state.press.isDragging;
   pressedPointerId = null;
   const now = Date.now();
-  const next = isCancelled
-    ? cancelPress(state)
-    : releaseWidget(state, now, doubleClickIntervalMs).state;
+  const next = isCancelled ? cancelPress(state) : releaseWidget(state, now, doubleClickIntervalMs);
 
   if (wasDragging) {
     window.desktopTimer.setDragging(false);
   }
+  window.desktopTimer.setPressActive(false);
   commit(next, now);
 }
 
@@ -172,17 +173,13 @@ window.addEventListener('pointercancel', (event: PointerEvent) => {
 
 async function initialise(): Promise<void> {
   try {
-    const accentColor = await window.desktopTimer.getAccentColor();
-    applyAccentColor(accentColor);
+    applyAccentColor(await window.desktopTimer.getAccentColor());
   } catch {
-    // Keep the CSS fallback Accent from renderer.css.
+    // Keep the default Accent.
   }
 
   try {
-    const interval = await window.desktopTimer.getDoubleClickInterval();
-    if (Number.isFinite(interval) && interval > 0) {
-      doubleClickIntervalMs = interval;
-    }
+    doubleClickIntervalMs = await window.desktopTimer.getDoubleClickInterval();
   } catch {
     // Keep the default double-click interval.
   }

@@ -30,10 +30,10 @@ Electron is installed by `npm install`; you do not need to install it separately
 1. Clone the repository and open a terminal in the checkout.
 2. Install the dependencies with `npm install`.
 3. Build the **Widget** with `npm run build`.
-4. Register the KDE application launcher entry and the **Capsule** icon with `npm run install-desktop`.
+4. Register the KDE application launcher entry and the application icon with `npm run install-desktop`.
 5. Launch **Desktop Timer** from the KDE application launcher.
 
-The launcher entry points at your local checkout with absolute paths, so launching from the KDE application launcher runs the build in that checkout. When the KDE tools are available, the installer validates the launcher entry and refreshes the KDE menu cache so the entry and its **Capsule** icon appear promptly. The icon is installed in your local hicolor scalable application icon theme directory.
+The launcher entry points at your local checkout with absolute paths, so launching from the KDE application launcher runs the build in that checkout. When the KDE tools are available, the installer validates the launcher entry and refreshes the KDE menu cache so the entry and its application icon appear promptly. The icon is installed in your local hicolor scalable application icon theme directory.
 
 If the checkout moves, run `npm run install-desktop` again so the launcher entry points at the new location. If you update the checkout in place, run `npm run build` again; the launcher entry keeps pointing at the same checkout. Installation never creates an autostart entry, so **Desktop Timer** runs only when you launch it.
 
@@ -41,7 +41,7 @@ You can also run the **Widget** directly from the checkout without installing th
 
 ## Uninstall
 
-Run `npm run uninstall-desktop` from the checkout. This removes the KDE application launcher entry and the installed **Capsule** icon, refreshes the KDE menu cache when the KDE tools are available, and leaves other launcher entries and icons untouched. It is safe to run when **Desktop Timer** is not installed. Since nothing is added to autostart, there is nothing else to remove.
+Run `npm run uninstall-desktop` from the checkout. This removes the KDE application launcher entry and the installed application icon, refreshes the KDE menu cache when the KDE tools are available, and leaves other launcher entries and icons untouched. It is safe to run when **Desktop Timer** is not installed. Since nothing is added to autostart, there is nothing else to remove.
 
 ## Where your Position is stored
 
@@ -50,7 +50,7 @@ The **Widget** remembers only its **Position** — where the **Anchor** sits on 
 ## KDE settings
 
 - **Accent**: read from `AccentColor` in the `[General]` group of `~/.config/kdeglobals`. Both a hex value and an `R,G,B` triplet are accepted. When the key is missing or cannot be parsed, the **Widget** falls back to the Breeze light **Accent**, `#3daee9`. The **Accent** colours the **Start icon** and the **Running indicator**.
-- **Double-click interval**: read from `DoubleClickInterval` in the `[KDE]` group of `~/.config/kdeglobals`, in milliseconds, defaulting to 400 when the key is missing or cannot be parsed. That one interval sets how long the **Widget** waits for a second click, the short delay before **Start** from **Idle** so that an **Idle** double-click never triggers **Start**, and the threshold that distinguishes a **Hold** from a **Drag**.
+- **Double-click interval**: read from `DoubleClickInterval` in the `[KDE]` group of `~/.config/kdeglobals`, in milliseconds, defaulting to 400 when the key is missing or cannot be parsed. That one interval sets how long the **Widget** waits for a second click, the short delay before **Start** from **Idle** so that an **Idle** double-click never triggers **Start**, and the threshold at which pressing without moving becomes a **Hold** rather than a click.
 - Light and dark appearance follows the system colour scheme.
 
 ## XWayland on Wayland
@@ -70,9 +70,8 @@ Use `npm run check` to run the full local check: type checking, linting, formatt
 - `npm start` — build and run the **Widget**.
 - `npm run smoke` — run the GUI smoke check against the current X display.
 - `npm run check` — typecheck, lint, format check, and tests in one command.
-- `npm run install-desktop` — install the KDE application launcher entry and **Capsule** icon for this checkout.
-- `npm run uninstall-desktop` — remove the KDE application launcher entry and **Capsule** icon.
-- `npm run clean` — remove the build output.
+- `npm run install-desktop` — install the KDE application launcher entry and application icon for this checkout.
+- `npm run uninstall-desktop` — remove the KDE application launcher entry and application icon.
 
 ## License
 

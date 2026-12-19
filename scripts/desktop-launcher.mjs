@@ -1,12 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-export const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const APP_ID = 'desktop-timer';
-export const APP_NAME = 'Desktop Timer';
-export const STARTUP_WM_CLASS = 'Desktop Timer';
+import { APP_ID, APP_NAME, OZONE_PLATFORM_SWITCH, STARTUP_WM_CLASS, rootDir } from './project.mjs';
+
+export { APP_ID, APP_NAME, OZONE_PLATFORM_SWITCH, STARTUP_WM_CLASS, rootDir };
 
 export function userDataHome() {
   const configured = process.env.XDG_DATA_HOME;

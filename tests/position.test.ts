@@ -9,7 +9,7 @@ import {
   windowBoundsAroundAnchor,
   windowPosition,
 } from '../src/main/position';
-import { capsuleWindowSize, idleWindowSize, resizeAroundAnchor } from '../src/main/widget-geometry';
+import { capsuleWidgetSize, idleWidgetSize, resizeAroundAnchor } from '../src/main/widget-geometry';
 import type { Displays, Display } from '../src/main/position';
 
 describe('defaultPosition', () => {
@@ -27,7 +27,7 @@ describe('defaultPosition', () => {
 });
 
 describe('windowBoundsAroundAnchor', () => {
-  it('places the Idle window around the Anchor', () => {
+  it('places the window of the Idle Widget around the Anchor', () => {
     const size = { width: 136, height: 136 };
 
     expect(windowBoundsAroundAnchor({ x: 960, y: 432 }, size)).toEqual({
@@ -38,7 +38,7 @@ describe('windowBoundsAroundAnchor', () => {
     });
   });
 
-  it('places the window around a work-area offset Default position', () => {
+  it('places the window of the Widget around a work-area offset Default position', () => {
     const workArea = { x: 100, y: 50, width: 1001, height: 800 };
     const size = { width: 136, height: 136 };
 
@@ -161,22 +161,22 @@ describe('formatRememberedPosition', () => {
 });
 
 describe('windowPosition', () => {
-  it('reads the Anchor of an Idle window as the Position', () => {
-    const bounds = windowBoundsAroundAnchor({ x: 400, y: 300 }, idleWindowSize());
+  it('reads the Anchor of the window of the Idle Widget as the Position', () => {
+    const bounds = windowBoundsAroundAnchor({ x: 400, y: 300 }, idleWidgetSize());
 
     expect(windowPosition(bounds)).toEqual({ x: 400, y: 300 });
   });
 
-  it('reads the same Position from a Capsule window, because the Anchor stays fixed', () => {
-    const idleBounds = windowBoundsAroundAnchor({ x: 400, y: 300 }, idleWindowSize());
-    const capsuleBounds = resizeAroundAnchor(idleBounds, capsuleWindowSize());
+  it('reads the same Position from the window of a Running Capsule, because the Anchor stays fixed', () => {
+    const idleBounds = windowBoundsAroundAnchor({ x: 400, y: 300 }, idleWidgetSize());
+    const capsuleBounds = resizeAroundAnchor(idleBounds, capsuleWidgetSize());
 
     expect(windowPosition(capsuleBounds)).toEqual({ x: 400, y: 300 });
-    expect(resizeAroundAnchor(capsuleBounds, idleWindowSize())).toEqual(idleBounds);
+    expect(resizeAroundAnchor(capsuleBounds, idleWidgetSize())).toEqual(idleBounds);
   });
 
   it('reads a Position that survives a round trip through the remembered document', () => {
-    const bounds = windowBoundsAroundAnchor({ x: 1291, y: 487 }, capsuleWindowSize());
+    const bounds = windowBoundsAroundAnchor({ x: 1291, y: 487 }, capsuleWidgetSize());
 
     expect(parseRememberedPosition(formatRememberedPosition(windowPosition(bounds)))).toEqual({
       x: 1291,

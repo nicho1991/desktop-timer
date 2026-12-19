@@ -8,14 +8,13 @@ import {
   elapsedMs,
   formatElapsed,
   idleTimer,
-  pressTimer,
   pressWidget,
-  releaseTimer,
   releaseWidget,
   widgetState,
 } from '../src/shared/timer';
 
 const INTERVAL = 400;
+const POINT = { x: 100, y: 200 };
 
 describe('idleTimer', () => {
   it('starts Idle with no Start instant and no pending click', () => {
@@ -23,7 +22,6 @@ describe('idleTimer', () => {
       status: 'idle',
       startInstant: null,
       pendingClickInstant: null,
-      pressedInstant: null,
     });
   });
 
@@ -51,7 +49,6 @@ describe('clickTimer while Idle', () => {
       status: 'running',
       startInstant: 1_000,
       pendingClickInstant: null,
-      pressedInstant: null,
     });
   });
 
@@ -86,7 +83,6 @@ describe('clickTimer while Idle', () => {
       status: 'running',
       startInstant: 1_000,
       pendingClickInstant: 1_400,
-      pressedInstant: null,
     });
   });
 
@@ -188,9 +184,14 @@ describe('formatElapsed', () => {
 describe.each([200, 250, 400, 600, 1_000])(
   'gesture decisions with a %ims double-click interval',
   (interval) => {
-    function runningTimerAt(startInstant: number) {
+    function runningStateAt(startInstant: number) {
       const clicked = clickTimer(idleTimer(), startInstant, interval);
-      return advanceTimer(clicked, startInstant + interval, interval);
+      return widgetState(advanceTimer(clicked, startInstant + interval, interval));
+    }
+
+    function click(state: ReturnType<typeof widgetState>, instant: number) {
+      const pressed = pressWidget(state, instant, POINT);
+      return releaseWidget(pressed, instant + 10, interval);
     }
 
     it('ignores an Idle double-click just inside the window, even after the window elapses', () => {
@@ -211,8 +212,8 @@ describe.each([200, 250, 400, 600, 1_000])(
     });
 
     it('performs Reset on a Running double-click just inside the window', () => {
-      const running = runningTimerAt(1_000);
-      const firstClick = clickTimer(running, 5_000, interval);
+      const running = runningStateAt(1_000);
+      const firstClick = clickTimer(running.timer, 5_000, interval);
       const reset = clickTimer(firstClick, 5_000 + interval - 1, interval);
 
       expect(reset).toEqual(idleTimer());
@@ -220,8 +221,8 @@ describe.each([200, 250, 400, 600, 1_000])(
     });
 
     it('does not Reset when a Running second click lands at the window boundary', () => {
-      const running = runningTimerAt(1_000);
-      const firstClick = clickTimer(running, 5_000, interval);
+      const running = runningStateAt(1_000);
+      const firstClick = clickTimer(running.timer, 5_000, interval);
       const secondClick = clickTimer(firstClick, 5_000 + interval, interval);
 
       expect(secondClick.status).toBe('running');
@@ -234,8 +235,8 @@ describe.each([200, 250, 400, 600, 1_000])(
     });
 
     it('does not Reset when two Running clicks are separated by more than the window', () => {
-      const running = runningTimerAt(1_000);
-      const firstClick = clickTimer(running, 5_000, interval);
+      const running = runningStateAt(1_000);
+      const firstClick = clickTimer(running.timer, 5_000, interval);
       const laterClick = clickTimer(firstClick, 5_000 + interval + 1, interval);
 
       expect(laterClick.status).toBe('running');
@@ -244,103 +245,108 @@ describe.each([200, 250, 400, 600, 1_000])(
     });
 
     it('treats a release just inside the hold threshold as a click', () => {
-      const pressed = pressTimer(idleTimer(), 2_000, interval);
+      const pressed = pressWidget(widgetState(idleTimer()), 2_000, POINT);
       const releaseInstant = 2_000 + interval - 1;
-      const released = releaseTimer(pressed, releaseInstant, interval);
+      const released = releaseWidget(pressed, releaseInstant, interval).timer;
 
       expect(released.status).toBe('idle');
-      expect(released.pendingClickInstant).toBe(releaseInstant);
-      expect(advanceTimer(released, releaseInstant + interval - 1, interval).status).toBe('idle');
+      expect(released.pendingClickInstant).toBe(2_000);
+      expect(advanceTimer(released, 2_000 + interval - 1, interval).status).toBe('idle');
 
-      const started = advanceTimer(released, releaseInstant + interval, interval);
+      const started = advanceTimer(released, 2_000 + interval, interval);
       expect(started.status).toBe('running');
-      expect(started.startInstant).toBe(releaseInstant);
+      expect(started.startInstant).toBe(2_000);
+    });
+
+    it('records the press instant as the Start instant, not the release instant', () => {
+      const pressed = pressWidget(widgetState(idleTimer()), 2_000, POINT);
+      const released = releaseWidget(pressed, 2_000 + interval - 1, interval).timer;
+      const started = advanceTimer(released, 2_000 + interval, interval);
+
+      expect(started.status).toBe('running');
+      expect(started.startInstant).toBe(2_000);
+      expect(elapsedMs(started, 2_000 + interval + 1_000)).toBe(interval + 1_000);
     });
 
     it('treats a press-and-hold at the hold threshold as a no-op while Idle', () => {
-      const pressed = pressTimer(idleTimer(), 2_000, interval);
-      const held = releaseTimer(pressed, 2_000 + interval, interval);
+      const pressed = pressWidget(widgetState(idleTimer()), 2_000, POINT);
+      const held = releaseWidget(pressed, 2_000 + interval, interval);
 
-      expect(held.status).toBe('idle');
-      expect(held.pendingClickInstant).toBeNull();
-      expect(elapsedMs(held, 20_000)).toBe(0);
-      expect(advanceTimer(held, 20_000, interval).status).toBe('idle');
+      expect(held.timer.status).toBe('idle');
+      expect(held.timer.pendingClickInstant).toBeNull();
+      expect(elapsedMs(held.timer, 20_000)).toBe(0);
+      expect(advanceTimer(held.timer, 20_000, interval).status).toBe('idle');
     });
 
     it('leaves the Running Timer and Elapsed unchanged on a press-and-hold', () => {
-      const running = runningTimerAt(1_000);
-      const pressed = pressTimer(running, 5_000, interval);
-      const held = releaseTimer(pressed, 5_000 + interval * 3, interval);
+      const running = runningStateAt(1_000);
+      const pressed = pressWidget(running, 5_000, POINT);
+      const held = releaseWidget(pressed, 5_000 + interval * 3, interval);
 
-      expect(held.status).toBe('running');
-      expect(held.startInstant).toBe(1_000);
-      expect(held.pendingClickInstant).toBeNull();
-      expect(elapsedMs(held, 5_000 + interval * 3)).toBe(4_000 + interval * 3);
-      expect(advanceTimer(held, 6_000 + interval * 3, interval)).toEqual(held);
+      expect(held.timer.status).toBe('running');
+      expect(held.timer.startInstant).toBe(1_000);
+      expect(held.timer.pendingClickInstant).toBeNull();
+      expect(elapsedMs(held.timer, 5_000 + interval * 3)).toBe(4_000 + interval * 3);
+      expect(advanceTimer(held.timer, 6_000 + interval * 3, interval)).toEqual(held.timer);
     });
 
     it('performs Reset on a Running double-click made of two short presses', () => {
-      const running = runningTimerAt(1_000);
-      const firstPress = pressTimer(running, 5_000, interval);
-      const firstRelease = releaseTimer(firstPress, 5_010, interval);
-      const secondPress = pressTimer(firstRelease, 5_090, interval);
-      const reset = releaseTimer(secondPress, 5_100, interval);
+      const running = runningStateAt(1_000);
+      const first = click(running, 5_000);
+      const second = click(first, 5_090);
 
-      expect(reset).toEqual(idleTimer());
+      expect(second.timer).toEqual(idleTimer());
     });
 
     it('ignores an Idle double-click made of two short presses', () => {
-      const firstPress = pressTimer(idleTimer(), 5_000, interval);
-      const firstRelease = releaseTimer(firstPress, 5_010, interval);
-      const secondPress = pressTimer(firstRelease, 5_090, interval);
-      const secondRelease = releaseTimer(secondPress, 5_100, interval);
+      const idle = widgetState(idleTimer());
+      const first = click(idle, 5_000);
+      const second = click(first, 5_090);
 
-      expect(secondRelease).toEqual(idleTimer());
-      expect(advanceTimer(secondRelease, 30_000, interval).status).toBe('idle');
+      expect(second.timer).toEqual(idleTimer());
+      expect(advanceTimer(second.timer, 30_000, interval).status).toBe('idle');
     });
 
     it('performs a fresh click after a press-and-hold while Idle', () => {
-      const held = releaseTimer(
-        pressTimer(idleTimer(), 2_000, interval),
-        2_000 + interval,
+      const idle = widgetState(idleTimer());
+      const held = releaseWidget(pressWidget(idle, 2_000, POINT), 2_000 + interval, interval);
+      const released = releaseWidget(
+        pressWidget(held, 4_000, POINT),
+        4_000 + interval - 1,
         interval,
       );
-      const pressed = pressTimer(held, 4_000, interval);
-      const released = releaseTimer(pressed, 4_000 + interval - 1, interval);
-      const started = advanceTimer(released, 4_000 + 2 * interval - 1, interval);
+      const started = advanceTimer(released.timer, 4_000 + interval, interval);
 
       expect(started.status).toBe('running');
-      expect(started.startInstant).toBe(4_000 + interval - 1);
+      expect(started.startInstant).toBe(4_000);
     });
   },
 );
 
-describe('press-and-hold gestures', () => {
+describe('press-and-hold and drag gestures', () => {
   function runningState(startInstant = 1_000) {
     const clicked = clickTimer(idleTimer(), startInstant, INTERVAL);
     return widgetState(advanceTimer(clicked, startInstant + INTERVAL, INTERVAL));
   }
 
-  const POINT = { x: 100, y: 200 };
-
   it('treats a release before the hold threshold as a click that performs Start while Idle', () => {
     const pressed = pressWidget(widgetState(idleTimer()), 1_000, POINT);
     const released = releaseWidget(pressed, 1_100, INTERVAL);
 
-    expect(released.isClick).toBe(true);
-    expect(released.state.press).toBeNull();
-    expect(elapsedMs(released.state.timer, 1_500)).toBe(0);
-    expect(advanceTimer(released.state.timer, 1_500, INTERVAL).status).toBe('running');
-    expect(elapsedMs(advanceTimer(released.state.timer, 1_500, INTERVAL), 2_500)).toBe(1_400);
+    expect(released.press).toBeNull();
+    expect(released.timer.pendingClickInstant).toBe(1_000);
+    expect(elapsedMs(released.timer, 1_500)).toBe(0);
+    const started = advanceTimer(released.timer, 1_400, INTERVAL);
+    expect(started.status).toBe('running');
+    expect(elapsedMs(started, 2_400)).toBe(1_400);
   });
 
   it('does nothing when the Widget is pressed and held without moving while Idle', () => {
     const pressed = pressWidget(widgetState(idleTimer()), 1_000, POINT);
     const released = releaseWidget(pressed, 1_400, INTERVAL);
 
-    expect(released.isClick).toBe(false);
-    expect(released.state).toEqual(widgetState(idleTimer()));
-    expect(advanceTimer(released.state.timer, 10_000, INTERVAL)).toEqual(idleTimer());
+    expect(released).toEqual(widgetState(idleTimer()));
+    expect(advanceTimer(released.timer, 10_000, INTERVAL)).toEqual(idleTimer());
   });
 
   it('does nothing when the Widget is pressed and held without moving while Running', () => {
@@ -348,92 +354,104 @@ describe('press-and-hold gestures', () => {
     const pressed = pressWidget(running, 2_000, POINT);
     const released = releaseWidget(pressed, 2_400, INTERVAL);
 
-    expect(released.isClick).toBe(false);
-    expect(released.state.timer).toEqual(running.timer);
-    expect(released.state.timer.status).toBe('running');
-    expect(elapsedMs(released.state.timer, 2_000)).toBe(1_000);
-    expect(elapsedMs(released.state.timer, 3_000)).toBe(2_000);
+    expect(released.timer).toEqual(running.timer);
+    expect(released.timer.status).toBe('running');
+    expect(elapsedMs(released.timer, 2_000)).toBe(1_000);
+    expect(elapsedMs(released.timer, 3_000)).toBe(2_000);
   });
 
   it.each([
     ['Idle', () => widgetState(idleTimer())],
     ['Running', () => runningState()],
-  ])(
-    'moves the Widget by the pointer delta once the press is held, while %s',
-    (_label, makeState) => {
-      const state = makeState();
-      const pressed = pressWidget(state, 1_000, POINT);
-      const dragged = dragWidget(pressed, 1_400, { x: 130, y: 180 }, INTERVAL);
+  ])('moves the Widget by the pointer delta while %s', (_label, makeState) => {
+    const state = makeState();
+    const pressed = pressWidget(state, 1_000, POINT);
+    const dragged = dragWidget(pressed, { x: 130, y: 180 });
 
-      expect(dragged.move).toEqual({ dx: 30, dy: -20 });
-      expect(dragged.state.press?.isDragging).toBe(true);
-      expect(dragged.state.timer).toEqual(state.timer);
-    },
-  );
+    expect(dragged.move).toEqual({ dx: 30, dy: -20 });
+    expect(dragged.state.press?.isDragging).toBe(true);
+    expect(dragged.state.timer).toEqual(state.timer);
+  });
 
-  it('ignores pointer movement before the hold threshold and does not jump when the drag starts', () => {
+  it('starts dragging on movement before the hold threshold instead of deferring it', () => {
     const pressed = pressWidget(widgetState(idleTimer()), 1_000, POINT);
-    const earlyMove = dragWidget(pressed, 1_200, { x: 105, y: 205 }, INTERVAL);
+    const earlyMove = dragWidget(pressed, { x: 105, y: 205 });
 
-    expect(earlyMove.move).toBeNull();
-    expect(earlyMove.state.press?.isDragging).toBe(false);
+    expect(earlyMove.move).toEqual({ dx: 5, dy: 5 });
+    expect(earlyMove.state.press?.isDragging).toBe(true);
 
-    const drag = dragWidget(earlyMove.state, 1_450, { x: 140, y: 180 }, INTERVAL);
+    const drag = dragWidget(earlyMove.state, { x: 140, y: 180 });
     expect(drag.move).toEqual({ dx: 35, dy: -25 });
-    expect(drag.state.press?.isDragging).toBe(true);
+  });
+
+  it('does not treat a zero-delta pointer move as a drag', () => {
+    const pressed = pressWidget(widgetState(idleTimer()), 1_000, POINT);
+    const samePoint = dragWidget(pressed, POINT);
+
+    expect(samePoint.move).toBeNull();
+    expect(samePoint.state.press?.isDragging).toBe(false);
   });
 
   it('emits one delta per pointer movement while dragging', () => {
     const pressed = pressWidget(widgetState(idleTimer()), 1_000, POINT);
-    const first = dragWidget(pressed, 1_500, { x: 110, y: 190 }, INTERVAL);
-    const second = dragWidget(first.state, 1_600, { x: 110, y: 160 }, INTERVAL);
+    const first = dragWidget(pressed, { x: 110, y: 190 });
+    const second = dragWidget(first.state, { x: 110, y: 160 });
 
     expect(first.move).toEqual({ dx: 10, dy: -10 });
     expect(second.move).toEqual({ dx: 0, dy: -30 });
   });
 
-  it('uses the configured double-click interval as the hold threshold', () => {
+  it('disqualifies a click after an early press-move-release while Idle', () => {
     const pressed = pressWidget(widgetState(idleTimer()), 1_000, POINT);
-    const pressedAtZero = pressWidget(widgetState(idleTimer()), 0, POINT);
+    const dragged = dragWidget(pressed, { x: 130, y: 180 });
+    const released = releaseWidget(dragged.state, 1_100, INTERVAL);
 
-    expect(dragWidget(pressed, 1_200, { x: 130, y: 180 }, 600).move).toBeNull();
-    expect(dragWidget(pressed, 1_200, { x: 130, y: 180 }, 200).move).toEqual({ dx: 30, dy: -20 });
-    expect(dragWidget(pressedAtZero, 799, { x: 130, y: 180 }, 800).move).toBeNull();
-    expect(dragWidget(pressedAtZero, 800, { x: 130, y: 180 }, 800).move).toEqual({
-      dx: 30,
-      dy: -20,
-    });
+    expect(released.press).toBeNull();
+    expect(released.timer).toEqual(idleTimer());
+    expect(advanceTimer(released.timer, 10_000, INTERVAL)).toEqual(idleTimer());
+    expect(elapsedMs(released.timer, 10_000)).toBe(0);
+  });
+
+  it('disqualifies Reset after an early press-move-release while Running, and Elapsed stays live', () => {
+    const running = runningState();
+    const pressed = pressWidget(running, 2_000, POINT);
+    const dragged = dragWidget(pressed, { x: 130, y: 180 });
+    const released = releaseWidget(dragged.state, 2_100, INTERVAL);
+
+    expect(released.press).toBeNull();
+    expect(released.timer).toEqual(running.timer);
+    expect(released.timer.status).toBe('running');
+    expect(elapsedMs(released.timer, 3_000)).toBe(2_000);
   });
 
   it('never performs Start when a drag is released while Idle', () => {
     const pressed = pressWidget(widgetState(idleTimer()), 1_000, POINT);
-    const dragged = dragWidget(pressed, 1_500, { x: 130, y: 180 }, INTERVAL);
+    const dragged = dragWidget(pressed, { x: 130, y: 180 });
     const released = releaseWidget(dragged.state, 1_900, INTERVAL);
 
-    expect(released.isClick).toBe(false);
-    expect(released.state.press).toBeNull();
-    expect(advanceTimer(released.state.timer, 10_000, INTERVAL)).toEqual(idleTimer());
-    expect(elapsedMs(released.state.timer, 10_000)).toBe(0);
+    expect(released.press).toBeNull();
+    expect(advanceTimer(released.timer, 10_000, INTERVAL)).toEqual(idleTimer());
+    expect(elapsedMs(released.timer, 10_000)).toBe(0);
   });
 
   it('never changes the Timer when a drag is released while Running, and Elapsed stays live', () => {
     const running = runningState();
     const pressed = pressWidget(running, 2_000, POINT);
-    const dragged = dragWidget(pressed, 2_500, { x: 130, y: 180 }, INTERVAL);
+    const dragged = dragWidget(pressed, { x: 130, y: 180 });
     const released = releaseWidget(dragged.state, 2_900, INTERVAL);
 
-    expect(released.isClick).toBe(false);
-    expect(released.state.timer).toEqual(running.timer);
-    expect(released.state.timer.status).toBe('running');
-    expect(elapsedMs(released.state.timer, 2_900)).toBe(1_900);
-    expect(elapsedMs(released.state.timer, 3_900)).toBe(2_900);
-    expect(formatElapsed(elapsedMs(released.state.timer, 3_900))).toBe('0:00:02');
+    expect(released.press).toBeNull();
+    expect(released.timer).toEqual(running.timer);
+    expect(released.timer.status).toBe('running');
+    expect(elapsedMs(released.timer, 2_900)).toBe(1_900);
+    expect(elapsedMs(released.timer, 3_900)).toBe(2_900);
+    expect(formatElapsed(elapsedMs(released.timer, 3_900))).toBe('0:00:02');
   });
 
   it('drops a press without a click when the gesture is cancelled', () => {
     const running = runningState();
     const pressed = pressWidget(running, 2_000, POINT);
-    const dragged = dragWidget(pressed, 2_500, { x: 130, y: 180 }, INTERVAL);
+    const dragged = dragWidget(pressed, { x: 130, y: 180 });
     const cancelled = cancelPress(dragged.state);
 
     expect(cancelled.press).toBeNull();

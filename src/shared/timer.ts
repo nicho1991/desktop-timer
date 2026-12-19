@@ -1,17 +1,18 @@
+import type { Point, WidgetMove } from './geometry';
+
 export type TimerStatus = 'idle' | 'running';
 
 export interface Timer {
   readonly status: TimerStatus;
   readonly startInstant: number | null;
   readonly pendingClickInstant: number | null;
-  readonly pressedInstant: number | null;
 }
 
 export function idleTimer(): Timer {
-  return { status: 'idle', startInstant: null, pendingClickInstant: null, pressedInstant: null };
+  return { status: 'idle', startInstant: null, pendingClickInstant: null };
 }
 
-function settlePendingClick(timer: Timer, now: number, doubleClickIntervalMs: number): Timer {
+export function advanceTimer(timer: Timer, now: number, doubleClickIntervalMs: number): Timer {
   if (
     timer.pendingClickInstant === null ||
     now - timer.pendingClickInstant < doubleClickIntervalMs
@@ -21,14 +22,13 @@ function settlePendingClick(timer: Timer, now: number, doubleClickIntervalMs: nu
 
   if (timer.status === 'idle') {
     return {
-      ...timer,
       status: 'running',
       startInstant: timer.pendingClickInstant,
       pendingClickInstant: null,
     };
   }
 
-  return { ...timer, pendingClickInstant: null };
+  return { status: timer.status, startInstant: timer.startInstant, pendingClickInstant: null };
 }
 
 export function clickTimer(
@@ -36,7 +36,7 @@ export function clickTimer(
   clickInstant: number,
   doubleClickIntervalMs: number,
 ): Timer {
-  const settled = settlePendingClick(timer, clickInstant, doubleClickIntervalMs);
+  const settled = advanceTimer(timer, clickInstant, doubleClickIntervalMs);
 
   if (settled.status === 'idle') {
     if (settled.pendingClickInstant === null) {
@@ -55,65 +55,15 @@ export function clickTimer(
   return idleTimer();
 }
 
-export function pressTimer(
-  timer: Timer,
-  pressInstant: number,
-  doubleClickIntervalMs: number,
-): Timer {
-  const settled = settlePendingClick(timer, pressInstant, doubleClickIntervalMs);
-  return { ...settled, pressedInstant: pressInstant };
-}
-
-export function releaseTimer(
-  timer: Timer,
-  releaseInstant: number,
-  doubleClickIntervalMs: number,
-): Timer {
-  const settled = settlePendingClick(timer, releaseInstant, doubleClickIntervalMs);
-
-  if (settled.pressedInstant === null) {
-    return settled;
-  }
-
-  const pressDuration = releaseInstant - settled.pressedInstant;
-  const released: Timer = { ...settled, pressedInstant: null };
-
-  // A press-and-hold without moving is not a click.
-  if (pressDuration >= doubleClickIntervalMs) {
-    return released;
-  }
-
-  return clickTimer(released, releaseInstant, doubleClickIntervalMs);
-}
-
-export function advanceTimer(timer: Timer, now: number, doubleClickIntervalMs: number): Timer {
-  return settlePendingClick(timer, now, doubleClickIntervalMs);
-}
-
-export interface WidgetPoint {
-  readonly x: number;
-  readonly y: number;
-}
-
-export interface WidgetMove {
-  readonly dx: number;
-  readonly dy: number;
-}
-
 export interface WidgetPress {
   readonly pressInstant: number;
-  readonly lastPoint: WidgetPoint;
+  readonly lastPoint: Point;
   readonly isDragging: boolean;
 }
 
 export interface WidgetState {
   readonly timer: Timer;
   readonly press: WidgetPress | null;
-}
-
-export interface WidgetReleaseOutcome {
-  readonly state: WidgetState;
-  readonly isClick: boolean;
 }
 
 export interface WidgetDragOutcome {
@@ -125,50 +75,33 @@ export function widgetState(timer: Timer): WidgetState {
   return { timer, press: null };
 }
 
-export function pressWidget(
-  state: WidgetState,
-  pressInstant: number,
-  point: WidgetPoint,
-): WidgetState {
+export function pressWidget(state: WidgetState, pressInstant: number, point: Point): WidgetState {
   return {
     timer: state.timer,
     press: { pressInstant, lastPoint: point, isDragging: false },
   };
 }
 
-function isWithinHold(press: WidgetPress, now: number, doubleClickIntervalMs: number): boolean {
-  return now - press.pressInstant < doubleClickIntervalMs;
-}
-
-export function dragWidget(
-  state: WidgetState,
-  now: number,
-  point: WidgetPoint,
-  doubleClickIntervalMs: number,
-): WidgetDragOutcome {
+export function dragWidget(state: WidgetState, point: Point): WidgetDragOutcome {
   const press = state.press;
   if (press === null) {
     return { state, move: null };
-  }
-
-  if (!press.isDragging && isWithinHold(press, now, doubleClickIntervalMs)) {
-    // Pointer movement before the press is held never moves the Widget; the
-    // latest point is kept so the drag does not jump when the hold lands.
-    return {
-      state: { timer: state.timer, press: { ...press, lastPoint: point } },
-      move: null,
-    };
   }
 
   const move: WidgetMove = {
     dx: point.x - press.lastPoint.x,
     dy: point.y - press.lastPoint.y,
   };
-  const dragging: WidgetPress = { ...press, lastPoint: point, isDragging: true };
+  if (move.dx === 0 && move.dy === 0) {
+    return { state, move: null };
+  }
 
   return {
-    state: { timer: state.timer, press: dragging },
-    move: move.dx === 0 && move.dy === 0 ? null : move,
+    state: {
+      timer: state.timer,
+      press: { ...press, lastPoint: point, isDragging: true },
+    },
+    move,
   };
 }
 
@@ -184,20 +117,32 @@ export function releaseWidget(
   state: WidgetState,
   now: number,
   doubleClickIntervalMs: number,
-): WidgetReleaseOutcome {
+): WidgetState {
   const press = state.press;
   if (press === null) {
-    return { state, isClick: false };
+    return state;
   }
 
-  const isClick = !press.isDragging && isWithinHold(press, now, doubleClickIntervalMs);
+  const released: WidgetState = { timer: state.timer, press: null };
 
+  // A drag never counts as a click, however quickly the pointer moved.
+  if (press.isDragging) {
+    return released;
+  }
+
+  const heldMs = now - press.pressInstant;
+
+  // A press-and-hold without moving is not a click.
+  if (heldMs >= doubleClickIntervalMs) {
+    return released;
+  }
+
+  // The click instant is the press instant, so Start measures from when the
+  // click began rather than from the release or the end of the double-click
+  // window.
   return {
-    state: {
-      timer: isClick ? clickTimer(state.timer, now, doubleClickIntervalMs) : state.timer,
-      press: null,
-    },
-    isClick,
+    timer: clickTimer(state.timer, press.pressInstant, doubleClickIntervalMs),
+    press: null,
   };
 }
 

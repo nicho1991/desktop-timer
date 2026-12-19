@@ -1,4 +1,7 @@
-export const DEFAULT_ACCENT_COLOR = '#3daee9';
+import { DEFAULT_ACCENT_COLOR } from '../shared/defaults';
+import { readKdeGlobalsValue } from './kde-globals';
+
+export { DEFAULT_ACCENT_COLOR } from '../shared/defaults';
 
 const HEX_COLOR_PATTERN = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const RGB_TRIPLET_PATTERN = /^(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})$/;
@@ -31,35 +34,7 @@ function normalizeAccentValue(value: string): string | undefined {
 }
 
 export function parseAccentColor(kdeGlobals: string): string {
-  let section = '';
-  let rawValue: string | undefined;
-
-  for (const rawLine of kdeGlobals.split(/\r?\n/)) {
-    const line = rawLine.trim();
-
-    if (line === '' || line.startsWith('#') || line.startsWith(';')) {
-      continue;
-    }
-
-    if (line.startsWith('[') && line.endsWith(']')) {
-      section = line.slice(1, -1).trim();
-      continue;
-    }
-
-    if (section !== 'General') {
-      continue;
-    }
-
-    const equalsIndex = line.indexOf('=');
-    if (equalsIndex === -1) {
-      continue;
-    }
-
-    const key = line.slice(0, equalsIndex).trim();
-    if (key === 'AccentColor') {
-      rawValue = line.slice(equalsIndex + 1);
-    }
-  }
+  const rawValue = readKdeGlobalsValue(kdeGlobals, 'General', 'AccentColor');
 
   if (rawValue === undefined) {
     return DEFAULT_ACCENT_COLOR;

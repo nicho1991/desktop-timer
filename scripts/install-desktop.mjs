@@ -5,6 +5,7 @@ import path from 'node:path';
 import {
   APP_ID,
   APP_NAME,
+  OZONE_PLATFORM_SWITCH,
   STARTUP_WM_CLASS,
   desktopEntryPaths,
   escapeExecArgument,
@@ -26,7 +27,7 @@ function localElectronBinary() {
 function desktopEntry(electronBinary) {
   const exec = [
     escapeExecArgument(electronBinary),
-    '--ozone-platform=x11',
+    OZONE_PLATFORM_SWITCH,
     escapeExecArgument(rootDir),
   ].join(' ');
 
@@ -49,7 +50,7 @@ function desktopEntry(electronBinary) {
 function main() {
   const paths = desktopEntryPaths();
   if (!existsSync(paths.iconSource)) {
-    throw new Error(`The Capsule application icon is missing: ${paths.iconSource}`);
+    throw new Error(`The application icon is missing: ${paths.iconSource}`);
   }
   mkdirSync(path.dirname(paths.entry), { recursive: true });
   writeFileSync(paths.entry, desktopEntry(localElectronBinary()), 'utf8');

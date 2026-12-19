@@ -117,7 +117,7 @@ describe('install-desktop', () => {
     );
   });
 
-  it('installs the Capsule application icon in the user hicolor scalable icon directory', () => {
+  it('installs the application icon in the user hicolor scalable icon directory', () => {
     const user = userEnvironment();
 
     const result = runDesktopScript('install-desktop', user.env);

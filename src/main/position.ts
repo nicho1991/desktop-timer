@@ -1,5 +1,6 @@
+import { anchorOfBounds, parsePoint } from '../shared/geometry';
+import type { Point, Rectangle, Size } from '../shared/geometry';
 import { IDLE_DIAMETER } from './widget-geometry';
-import type { Point, Rectangle, Size } from './widget-geometry';
 
 const DEFAULT_POSITION_HEIGHT_FRACTION = 0.4;
 
@@ -38,9 +39,11 @@ export function windowBoundsAroundAnchor(position: Point, size: Size): Rectangle
 
 /** The Position a window currently sits at, read from its Anchor. */
 export function windowPosition(bounds: Rectangle): Point {
+  const anchor = anchorOfBounds(bounds);
+
   return {
-    x: Math.round(bounds.x + bounds.width / 2),
-    y: Math.round(bounds.y + bounds.height / 2),
+    x: Math.round(anchor.x),
+    y: Math.round(anchor.y),
   };
 }
 
@@ -117,22 +120,7 @@ export function parseRememberedPosition(raw: string | null): Point | null {
     return null;
   }
 
-  if (typeof parsed !== 'object' || parsed === null) {
-    return null;
-  }
-  if (!('x' in parsed) || !('y' in parsed)) {
-    return null;
-  }
-
-  const { x, y } = parsed;
-  if (typeof x !== 'number' || typeof y !== 'number') {
-    return null;
-  }
-  if (!Number.isFinite(x) || !Number.isFinite(y)) {
-    return null;
-  }
-
-  return { x, y };
+  return parsePoint(parsed);
 }
 
 /** Writes only the Position, never the Timer's state or Elapsed. */

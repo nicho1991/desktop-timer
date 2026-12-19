@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+
+import { OZONE_PLATFORM_SWITCH, rootDir } from './project.mjs';
 
 const require = createRequire(import.meta.url);
 const electronPath = require('electron');
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const display = process.env.DISPLAY ?? ':0';
 const env = { ...process.env, DISPLAY: display };
 
@@ -377,6 +377,22 @@ async function stopProcess(child) {
   }
 }
 
+function managedWindowNames() {
+  const result = spawnSync('xprop', ['-root', '_NET_CLIENT_LIST'], { encoding: 'utf8', env });
+  if (result.error !== undefined || result.status !== 0) {
+    return null;
+  }
+  const windowIds = result.stdout.match(/0x[0-9a-f]+/g) ?? [];
+  const names = [];
+  for (const windowId of windowIds) {
+    const property = spawnSync('xprop', ['-id', windowId, 'WM_NAME'], { encoding: 'utf8', env });
+    if (property.status === 0) {
+      names.push(property.stdout);
+    }
+  }
+  return names;
+}
+
 const userDataDir = mkdtempSync(path.join(tmpdir(), 'desktop-timer-smoke-'));
 const positionFilePath = path.join(userDataDir, 'position.json');
 let firstChild;
@@ -461,11 +477,22 @@ try {
     'moveWidgetBy',
     'notifyReady',
     'setDragging',
+    'setPressActive',
     'setTimerStatus',
   ]);
   assert.ok(snapshot.csp !== null && snapshot.csp.includes("default-src 'none'"));
   assert.ok(snapshot.csp.includes("script-src 'self'"));
   assert.ok(snapshot.csp.includes("style-src 'self'"));
+
+  // The unmanaged Linux window keeps the Widget above fullscreen windows, on
+  // every desktop, and out of the taskbar and window switcher.
+  const managedNames = managedWindowNames();
+  if (managedNames !== null) {
+    assert.ok(
+      !managedNames.some((name) => name.includes('Desktop Timer')),
+      'The Widget window should not be a window-manager-managed client',
+    );
+  }
 
   const doubleClickIntervalMs = await cdp.evaluate('window.desktopTimer.getDoubleClickInterval()');
   assert.ok(
@@ -498,8 +525,30 @@ try {
   assert.equal(afterIdleDrag.state, 'idle', 'Dragging while Idle should never perform Start');
   assert.equal(afterIdleDrag.elapsed.text, '');
 
+  // A quick press-move-release is a Drag: it moves the Widget and never Start.
+  const quickDragBefore = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  await pressAt(cdp, quickDragBefore.widget.centreX, quickDragBefore.widget.centreY);
+  await delay(60);
+  await movePointerTo(
+    cdp,
+    quickDragBefore.widget.centreX + 20,
+    quickDragBefore.widget.centreY + 10,
+  );
+  await delay(60);
+  await releaseAt(cdp, quickDragBefore.widget.centreX + 20, quickDragBefore.widget.centreY + 10);
+  await delay(doubleClickIntervalMs + 350);
+  const afterQuickDrag = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  const quickMovedX = afterQuickDrag.screenX - quickDragBefore.screenX;
+  const quickMovedY = afterQuickDrag.screenY - quickDragBefore.screenY;
+  assert.ok(
+    Math.abs(quickMovedX - 20) <= 8 && Math.abs(quickMovedY - 10) <= 8,
+    `A quick press-move-release should move the Widget by (20, 10), moved (${String(quickMovedX)}, ${String(quickMovedY)})`,
+  );
+  assert.equal(afterQuickDrag.state, 'idle', 'A quick press-move-release should never Start');
+  assert.equal(afterQuickDrag.elapsed.text, '');
+
   // Pressing and holding without moving does nothing while Idle.
-  await pressAt(cdp, afterIdleDrag.widget.centreX, afterIdleDrag.widget.centreY);
+  await pressAt(cdp, afterQuickDrag.widget.centreX, afterQuickDrag.widget.centreY);
   await delay(500);
   await releaseAt(cdp, afterIdleDrag.widget.centreX, afterIdleDrag.widget.centreY);
   await delay(600);
@@ -781,13 +830,13 @@ try {
   const [electronPid] = pids;
   const processCommand = readFileSync(`/proc/${electronPid}/cmdline`, 'utf8');
   assert.ok(
-    processCommand.includes('--ozone-platform=x11'),
+    processCommand.includes(OZONE_PLATFORM_SWITCH),
     'The application should launch pinned to XWayland',
   );
 
   secondChild = spawn(
     electronPath,
-    ['--ozone-platform=x11', '.', `--user-data-dir=${userDataDir}`],
+    [OZONE_PLATFORM_SWITCH, '.', `--user-data-dir=${userDataDir}`],
     { cwd: rootDir, env, stdio: ['ignore', 'pipe', 'pipe'] },
   );
   const secondResult = await waitForExit(secondChild, 10000);
@@ -842,7 +891,7 @@ try {
   relaunchedChild = spawn(
     electronPath,
     [
-      '--ozone-platform=x11',
+      OZONE_PLATFORM_SWITCH,
       '.',
       `--user-data-dir=${userDataDir}`,
       `--remote-debugging-port=${relaunchPort}`,
