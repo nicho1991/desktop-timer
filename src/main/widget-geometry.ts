@@ -39,18 +39,6 @@ export function resizeAroundAnchor(bounds: Rectangle, size: Size): Rectangle {
   };
 }
 
-export function defaultWindowBounds(workArea: Rectangle, size: Size): Rectangle {
-  const anchorX = workArea.x + workArea.width / 2;
-  const anchorY = workArea.y + workArea.height * 0.4;
-
-  return {
-    x: Math.round(anchorX - size.width / 2),
-    y: Math.round(anchorY - size.height / 2),
-    width: size.width,
-    height: size.height,
-  };
-}
-
 export function isPointOnIdleWidget(windowBounds: Rectangle, point: Point): boolean {
   const anchorX = windowBounds.x + windowBounds.width / 2;
   const anchorY = windowBounds.y + windowBounds.height / 2;

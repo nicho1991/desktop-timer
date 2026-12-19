@@ -378,9 +378,12 @@ async function stopProcess(child) {
 }
 
 const userDataDir = mkdtempSync(path.join(tmpdir(), 'desktop-timer-smoke-'));
+const positionFilePath = path.join(userDataDir, 'position.json');
 let firstChild;
 let secondChild;
+let relaunchedChild;
 let cdp;
+let relaunchCdp;
 let appLog = '';
 
 try {
@@ -810,8 +813,85 @@ try {
     'A second launch should not create another Widget',
   );
 
+  // The moved Position is remembered as JSON in the per-user data directory, and
+  // only the Position is written there.
+  const quitAnchorX = restarted.screenX + restarted.widget.centreX;
+  const quitAnchorY = restarted.screenY + restarted.widget.centreY;
+  const rememberedDocument = JSON.parse(readFileSync(positionFilePath, 'utf8'));
+  assert.ok(
+    typeof rememberedDocument === 'object' && rememberedDocument !== null,
+    'The remembered Position should be a JSON object',
+  );
+  assert.deepEqual(Object.keys(rememberedDocument).sort(), ['x', 'y']);
+  assert.ok(
+    Math.abs(rememberedDocument.x - quitAnchorX) <= 2 &&
+      Math.abs(rememberedDocument.y - quitAnchorY) <= 2,
+    `The remembered Position should be the dragged Anchor, got (${String(rememberedDocument.x)}, ${String(rememberedDocument.y)}) for (${String(quitAnchorX)}, ${String(quitAnchorY)})`,
+  );
+
+  // Quitting while Running and launching again restores the remembered Position
+  // and always leaves the Timer Idle with Elapsed at zero.
+  const defaultAnchorX = snapshot.screenX + snapshot.widget.centreX;
+  const defaultAnchorY = snapshot.screenY + snapshot.widget.centreY;
+  await stopProcess(firstChild);
+  firstChild = undefined;
+  await delay(300);
+
+  const relaunchPort = await getFreePort();
+  let relaunchLog = '';
+  relaunchedChild = spawn(
+    electronPath,
+    [
+      '--ozone-platform=x11',
+      '.',
+      `--user-data-dir=${userDataDir}`,
+      `--remote-debugging-port=${relaunchPort}`,
+    ],
+    { cwd: rootDir, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+  relaunchedChild.stdout.on('data', (chunk) => {
+    relaunchLog += chunk.toString();
+  });
+  relaunchedChild.stderr.on('data', (chunk) => {
+    relaunchLog += chunk.toString();
+  });
+  const relaunchGetLog = () => relaunchLog.slice(-2000);
+  const relaunchTarget = await waitForPageTarget(
+    relaunchPort,
+    relaunchedChild,
+    relaunchGetLog,
+    20000,
+  );
+  relaunchCdp = connectToPage(relaunchTarget.webSocketDebuggerUrl);
+  const restored = await waitForSnapshot(
+    relaunchCdp,
+    relaunchedChild,
+    relaunchGetLog,
+    'the restored Idle Widget after a quit while Running',
+    10000,
+    (candidate) => candidate.state === 'idle' && candidate.visibilityState === 'visible',
+  );
+  assert.equal(restored.state, 'idle', 'Every launch should leave the Timer Idle');
+  assert.equal(restored.elapsed.text, '', 'Every launch should leave Elapsed at zero');
+  assert.equal(restored.text, '');
+  const restoredAnchorX = restored.screenX + restored.widget.centreX;
+  const restoredAnchorY = restored.screenY + restored.widget.centreY;
+  assert.ok(
+    Math.abs(restoredAnchorX - quitAnchorX) <= 2 && Math.abs(restoredAnchorY - quitAnchorY) <= 2,
+    `The next launch should restore the remembered Position (${String(quitAnchorX)}, ${String(quitAnchorY)}) -> (${String(restoredAnchorX)}, ${String(restoredAnchorY)})`,
+  );
+  assert.ok(
+    Math.abs(restoredAnchorX - defaultAnchorX) > 4 ||
+      Math.abs(restoredAnchorY - defaultAnchorY) > 4,
+    'The restored Position should be the moved one, not the Default position',
+  );
+  assert.ok(
+    Math.abs(restored.widget.width - 56) <= 2,
+    `The next launch should show the Idle Circle, got ${String(restored.widget.width)}`,
+  );
+
   console.log(
-    `Smoke check passed: the Idle Widget appeared (${snapshot.dark ? 'dark' : 'light'} Surface, Accent ${snapshot.accent}, ${String(snapshot.innerWidth)}x${String(snapshot.innerHeight)} window), a single click entered Running with a ${String(running.widget.width)}x${String(running.widget.height)} Capsule at ${running.elapsed.text} Elapsed, a double-click Reset returned it to the Idle Circle with Elapsed at zero, an Idle double-click and press-and-hold did nothing, runs on XWayland, and a second launch created no second Widget.`,
+    `Smoke check passed: the Idle Widget appeared (${snapshot.dark ? 'dark' : 'light'} Surface, Accent ${snapshot.accent}, ${String(snapshot.innerWidth)}x${String(snapshot.innerHeight)} window), a single click entered Running with a ${String(running.widget.width)}x${String(running.widget.height)} Capsule at ${running.elapsed.text} Elapsed, a double-click Reset returned it to the Idle Circle with Elapsed at zero, an Idle double-click and press-and-hold did nothing, runs on XWayland, a second launch created no second Widget, the moved Position was remembered in position.json, and launching again after quitting while Running came back Idle at zero Elapsed at (${String(restoredAnchorX)}, ${String(restoredAnchorY)}).`,
   );
 } catch (error) {
   console.error('Smoke check failed:', error instanceof Error ? error.message : error);
@@ -820,8 +900,10 @@ try {
   }
   process.exitCode = 1;
 } finally {
+  relaunchCdp?.close();
   cdp?.close();
   await stopProcess(firstChild);
   await stopProcess(secondChild);
+  await stopProcess(relaunchedChild);
   rmSync(userDataDir, { recursive: true, force: true });
 }

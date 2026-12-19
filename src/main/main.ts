@@ -1,19 +1,27 @@
 import { app, BrowserWindow, ipcMain, Menu, screen } from 'electron';
 import type { IpcMainEvent } from 'electron';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
 import { parseAccentColor } from './accent-color';
 import { parseDoubleClickInterval } from './double-click-interval';
 import {
+  formatRememberedPosition,
+  parseRememberedPosition,
+  resolveLaunchPosition,
+  windowBoundsAroundAnchor,
+  windowPosition,
+} from './position';
+import type { Display, Displays } from './position';
+import {
   capsuleWindowSize,
-  defaultWindowBounds,
   idleWindowSize,
   isPointOnCapsuleWidget,
   isPointOnIdleWidget,
   resizeAroundAnchor,
 } from './widget-geometry';
+import type { Point } from './widget-geometry';
 import type { TimerStatus, WidgetMove } from '../shared/timer';
 
 const APP_NAME = 'Desktop Timer';
@@ -24,6 +32,7 @@ const TIMER_STATUS_CHANNEL = 'timer:status';
 const DRAG_MOVE_CHANNEL = 'widget:drag-move';
 const DRAG_STATE_CHANNEL = 'widget:dragging';
 const MOUSE_TRACKING_INTERVAL_MS = 25;
+const POSITION_FILE_NAME = 'position.json';
 
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('ozone-platform', 'x11');
@@ -63,10 +72,44 @@ function readWidgetMove(value: unknown): WidgetMove | null {
   return { dx: Math.round(dx), dy: Math.round(dy) };
 }
 
-function createMainWindow(): BrowserWindow {
+function toDisplay(display: Electron.Display): Display {
+  return { bounds: display.bounds, workArea: display.workArea };
+}
+
+function positionFilePath(): string {
+  return path.join(app.getPath('userData'), POSITION_FILE_NAME);
+}
+
+function readRememberedPosition(): Point | null {
+  try {
+    return parseRememberedPosition(readFileSync(positionFilePath(), 'utf8'));
+  } catch {
+    // There is no remembered Position yet, or it cannot be read; the Default
+    // position applies.
+    return null;
+  }
+}
+
+function rememberPosition(position: Point): void {
+  try {
+    const filePath = positionFilePath();
+    mkdirSync(path.dirname(filePath), { recursive: true });
+    writeFileSync(filePath, formatRememberedPosition(position), 'utf8');
+  } catch (error: unknown) {
+    console.error('Failed to remember the Widget Position', error);
+  }
+}
+
+function createMainWindow(rememberedPosition: Point | null): BrowserWindow {
   const size = idleWindowSize();
-  const workArea = screen.getPrimaryDisplay().workArea;
-  const bounds = defaultWindowBounds(workArea, size);
+  const displays: Displays = {
+    primary: toDisplay(screen.getPrimaryDisplay()),
+    connected: screen.getAllDisplays().map(toDisplay),
+  };
+  const bounds = windowBoundsAroundAnchor(
+    resolveLaunchPosition(rememberedPosition, displays),
+    size,
+  );
 
   const window = new BrowserWindow({
     ...bounds,
@@ -177,7 +220,11 @@ function createMainWindow(): BrowserWindow {
       // A dragging Widget follows the pointer, so the cursor can sit outside the
       // visible shape for a frame; keep receiving pointer events regardless.
       setMousePassthrough(false);
+      return;
     }
+    // The Drag has ended, so the Widget now sits at the Position to restore on
+    // the next launch.
+    rememberPosition(windowPosition(window.getBounds()));
   };
 
   window.once('ready-to-show', () => {
@@ -239,7 +286,7 @@ if (!hasSingleInstanceLock) {
     const doubleClickIntervalMs = readDoubleClickInterval();
     ipcMain.handle(ACCENT_REQUEST_CHANNEL, () => accentColor);
     ipcMain.handle(DOUBLE_CLICK_INTERVAL_CHANNEL, () => doubleClickIntervalMs);
-    mainWindow = createMainWindow();
+    mainWindow = createMainWindow(readRememberedPosition());
   });
 
   app.on('window-all-closed', () => {
