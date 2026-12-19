@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE — Desktop Timer UI</title>
+<!--
+  PROTOTYPE (throwaway) — question: "What should the timer widget look like?"
+
+  Three structurally different variants, switchable with ?variant=A|B|C,
+  the floating bottom switcher, or the ← / → keys:
+
+    A — Glass Circle:     fixed round glass disc, always shows H:MM:SS,
+                          accent ring breathes while Running.
+    B — Expanding Capsule: small round play button when Idle, grows into a flat
+                          time pill while Running.
+    C — Stacked Dial:     hours + minutes large, seconds small, accent ring
+                          sweeps once per minute while Running.
+
+  Interaction contract being prototyped (same in every variant):
+    single click from Idle   -> Start (after a short double-click wait)
+    single click from Running -> nothing
+    double-click from Running -> Reset (Idle, zero)
+    double-click from Idle    -> nothing
+    press-and-hold + move     -> move widget, timer untouched
+    press-and-hold in place   -> nothing
+
+  No persistence: reloading the page returns to Idle.
+-->
+<style>
+  :root {
+    color-scheme: light dark;
+    --accent: #3daee9;
+    --wall-1: #dbe5f0;
+    --wall-2: #b3c4d8;
+    --wall-3: #8ea5c0;
+    --chrome-bg: rgba(255, 255, 255, 0.80);
+    --chrome-text: #1f262b;
+    --chrome-muted: #59666f;
+    --chrome-border: rgba(0, 0, 0, 0.10);
+    --text: #232629;
+    --muted: #6d767c;
+    --track: rgba(0, 0, 0, 0.10);
+    --glass: rgba(252, 252, 252, 0.66);
+    --glass-border: rgba(255, 255, 255, 0.68);
+    --solid: #fcfcfc;
+    --solid-border: rgba(0, 0, 0, 0.10);
+    --shadow: 0 10px 28px rgba(20, 30, 40, 0.22), 0 2px 6px rgba(20, 30, 40, 0.12);
+  }
+  @supports (color: AccentColor) {
+    :root { --accent: AccentColor; }
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --wall-1: #1b2430;
+      --wall-2: #2b3748;
+      --wall-3: #151b24;
+      --chrome-bg: rgba(22, 27, 32, 0.84);
+      --chrome-text: #fcfcfc;
+      --chrome-muted: #9aa4ac;
+      --chrome-border: rgba(255, 255, 255, 0.12);
+      --text: #fcfcfc;
+      --muted: #a3adb4;
+      --track: rgba(255, 255, 255, 0.14);
+      --glass: rgba(42, 46, 50, 0.62);
+      --glass-border: rgba(255, 255, 255, 0.16);
+      --solid: #2a2e32;
+      --solid-border: rgba(255, 255, 255, 0.12);
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.30);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: "Noto Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--chrome-text);
+    background:
+      radial-gradient(1100px 700px at 12% 8%, color-mix(in srgb, var(--wall-1) 88%, white) 0%, transparent 60%),
+      radial-gradient(900px 700px at 88% 90%, var(--wall-3) 0%, transparent 62%),
+      linear-gradient(140deg, var(--wall-1), var(--wall-2));
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* ---------- Prototype chrome (not part of the widget design) ---------- */
+  .proto-info {
+    position: fixed; top: 20px; left: 20px; z-index: 20;
+    width: 320px; padding: 14px 16px 12px;
+    border-radius: 14px;
+    background: var(--chrome-bg);
+    border: 1px solid var(--chrome-border);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+    font-size: 13px; line-height: 1.45;
+  }
+  .proto-tag {
+    font-size: 10px; letter-spacing: 0.12em; font-weight: 700;
+    color: var(--accent); text-transform: uppercase;
+  }
+  .proto-info h1 { font-size: 15px; margin: 4px 0 6px; }
+  .proto-info p { margin: 0 0 10px; color: var(--chrome-muted); font-size: 12px; }
+  .proto-state {
+    display: flex; align-items: center; gap: 8px;
+    padding-top: 9px; border-top: 1px dashed var(--chrome-border);
+    font-variant-numeric: tabular-nums; font-size: 12px;
+  }
+  .proto-state-label { color: var(--chrome-muted); }
+  .state-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 2px 9px; border-radius: 999px;
+    font-weight: 650; font-size: 11.5px;
+    background: color-mix(in srgb, var(--chrome-text) 9%, transparent);
+  }
+  .state-pill::before {
+    content: ""; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--muted);
+  }
+  .state-pill.running::before { background: var(--accent); }
+  #state-elapsed { margin-left: auto; color: var(--chrome-muted); }
+
+  /* ---------- Widget host ---------- */
+  #widget {
+    position: fixed; left: 50%; top: 40%; z-index: 10;
+    transform: translate(-50%, -50%);
+    cursor: grab; touch-action: none; user-select: none;
+    -webkit-user-select: none;
+  }
+  #widget.dragging { cursor: grabbing; }
+  #widget.dragging * { cursor: grabbing; }
+
+  /* ---------- Variant A — Glass Circle ---------- */
+  .v-a {
+    position: relative;
+    width: 96px; height: 96px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(18px) saturate(1.35);
+    box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    transition: transform 0.16s ease;
+  }
+  #widget[data-variant="A"]:hover .v-a { transform: scale(1.03); }
+  .v-a-time {
+    font-size: 15px; font-weight: 600; letter-spacing: 0.01em;
+    font-variant-numeric: tabular-nums; color: var(--text); line-height: 1;
+  }
+  #widget[data-variant="A"][data-state="running"] .v-a::after {
+    content: ""; position: absolute; inset: -6px; border-radius: 50%;
+    border: 2px solid var(--accent);
+    animation: a-breathe 2s ease-in-out infinite;
+    pointer-events: none;
+  }
+  @keyframes a-breathe {
+    0%, 100% { transform: scale(1); opacity: 0.55; }
+    50% { transform: scale(1.055); opacity: 0.95; }
+  }
+
+  /* ---------- Variant B — Expanding Capsule ---------- */
+  .v-b {
+    height: 56px; width: 56px; border-radius: 28px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--solid);
+    border: 1px solid var(--solid-border);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    transition: width 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.16s ease;
+  }
+  #widget[data-variant="B"]:hover .v-b { transform: scale(1.03); }
+  #widget[data-variant="B"][data-state="running"] .v-b {
+    width: 152px; justify-content: flex-start; padding: 0 18px;
+  }
+  .v-b-play { width: 18px; height: 18px; fill: var(--accent); flex: none; margin-left: 2px; }
+  #widget[data-variant="B"][data-state="running"] .v-b-play { display: none; }
+  .v-b-running { display: none; align-items: center; gap: 10px; }
+  #widget[data-variant="B"][data-state="running"] .v-b-running { display: flex; }
+  .v-b-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent); flex: none;
+    animation: b-pulse 1.8s ease-in-out infinite;
+  }
+  .v-b-time {
+    font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums;
+    color: var(--text); line-height: 1; white-space: nowrap;
+  }
+  @keyframes b-pulse {
+    0%, 100% { transform: scale(0.8); opacity: 0.55; }
+    50% { transform: scale(1.25); opacity: 1; }
+  }
+
+  /* ---------- Variant C — Stacked Dial ---------- */
+  @property --c-sweep {
+    syntax: "<angle>";
+    inherits: false;
+    initial-value: 0deg;
+  }
+  .v-c {
+    width: 104px; height: 104px; border-radius: 50%; padding: 5px;
+    background: conic-gradient(var(--accent) var(--c-sweep), var(--track) 0deg);
+    transition: box-shadow 0.2s ease;
+  }
+  #widget[data-variant="C"][data-state="running"] .v-c {
+    box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+  .v-c-disc {
+    width: 100%; height: 100%; border-radius: 50%;
+    background: var(--solid);
+    border: 1px solid var(--solid-border);
+    box-shadow: var(--shadow);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px;
+  }
+  .v-c-hm {
+    font-size: 17px; font-weight: 650; color: var(--text);
+    font-variant-numeric: tabular-nums; line-height: 1.1; white-space: nowrap;
+  }
+  .v-c-s {
+    font-size: 11.5px; font-weight: 600; color: var(--muted);
+    font-variant-numeric: tabular-nums; line-height: 1.1;
+  }
+  #widget[data-variant="C"][data-state="running"] .v-c-s { color: var(--accent); }
+
+  /* ---------- Floating prototype switcher ---------- */
+  .switcher {
+    position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
+    z-index: 30;
+    display: flex; align-items: center; gap: 6px;
+    padding: 8px 10px 8px 8px;
+    border-radius: 18px;
+    background: #15191d; color: #f4f7f9;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35);
+    font-size: 13px;
+  }
+  .switcher button {
+    width: 32px; height: 32px; border-radius: 10px; border: 0;
+    background: rgba(255, 255, 255, 0.10); color: inherit;
+    font-size: 15px; cursor: pointer;
+    display: grid; place-items: center;
+  }
+  .switcher button:hover { background: rgba(255, 255, 255, 0.18); }
+  .switcher button:focus-visible { outline: 2px solid #3daee9; outline-offset: 2px; }
+  .switcher-meta { min-width: 300px; padding: 0 6px; line-height: 1.25; }
+  .switcher-title { font-weight: 700; font-size: 13px; letter-spacing: 0.01em; }
+  .switcher-desc { font-size: 11px; color: #a9b4bd; margin-top: 2px; }
+</style>
+</head>
+<body>
+
+  <aside class="proto-info" aria-label="Prototype notes">
+    <div class="proto-tag">Prototype · Desktop Timer</div>
+    <h1>What should the widget look like?</h1>
+    <p>Click: start (only from Idle) · Double-click: reset (only from Running) · Hold-drag: move</p>
+    <div class="proto-state">
+      <span class="proto-state-label">State</span>
+      <span class="state-pill" id="state-pill">Idle</span>
+      <span id="state-elapsed">0:00:00</span>
+    </div>
+  </aside>
+
+  <div id="widget" data-variant="A" data-state="idle" role="application" aria-label="Timer widget prototype"></div>
+
+  <nav class="switcher" aria-label="Prototype variant switcher">
+    <button id="prev" type="button" aria-label="Previous variant">←</button>
+    <div class="switcher-meta">
+      <div class="switcher-title" id="switcher-title"></div>
+      <div class="switcher-desc" id="switcher-desc"></div>
+    </div>
+    <button id="next" type="button" aria-label="Next variant">→</button>
+  </nav>
+
+<script>
+(() => {
+  "use strict";
+
+  const VARIANTS = {
+    A: {
+      name: "Glass Circle",
+      desc: "Fixed glass disc · always shows H:MM:SS · accent ring breathes while Running",
+    },
+    B: {
+      name: "Expanding Capsule",
+      desc: "Small play button when Idle · grows into a flat time pill while Running",
+    },
+    C: {
+      name: "Stacked Dial",
+      desc: "Hours + minutes large, seconds small · accent ring sweeps once a minute while Running",
+    },
+  };
+  const ORDER = ["A", "B", "C"];
+  const DOUBLE_MS = 320;
+  const HOLD_MS = 380;
+  const DRAG_THRESHOLD = 5;
+
+  const widget = document.getElementById("widget");
+  const pill = document.getElementById("state-pill");
+  const stateElapsed = document.getElementById("state-elapsed");
+  const switcherTitle = document.getElementById("switcher-title");
+  const switcherDesc = document.getElementById("switcher-desc");
+
+  const initial = new URLSearchParams(location.search).get("variant");
+  let variant = ORDER.includes(initial) ? initial : "A";
+  const state = { status: "idle", startedAt: 0 };
+
+  /* ---------- elapsed & formatting ---------- */
+
+  function elapsedMs() {
+    return state.status === "running" ? Date.now() - state.startedAt : 0;
+  }
+
+  function parts(ms) {
+    const total = Math.floor(ms / 1000);
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    return {
+      full: `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`,
+      hm: `${h}h ${String(m).padStart(2, "0")}m`,
+      s: `${String(s).padStart(2, "0")}s`,
+      sweep: (ms % 60000) / 60000 * 360,
+    };
+  }
+
+  /* ---------- rendering ---------- */
+
+  function markup(v) {
+    if (v === "A") {
+      return '<div class="v-a"><span class="v-a-time" data-elapsed>0:00:00</span></div>';
+    }
+    if (v === "B") {
+      return (
+        '<div class="v-b">' +
+          '<svg class="v-b-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>' +
+          '<span class="v-b-running"><span class="v-b-dot"></span>' +
+          '<span class="v-b-time" data-elapsed>0:00:00</span></span>' +
+        '</div>'
+      );
+    }
+    return (
+      '<div class="v-c"><div class="v-c-disc">' +
+        '<span class="v-c-hm" data-hm>0h 00m</span>' +
+        '<span class="v-c-s" data-s>00s</span>' +
+      '</div></div>'
+    );
+  }
+
+  function paint() {
+    const ms = elapsedMs();
+    const p = parts(ms);
+
+    widget.dataset.variant = variant;
+    widget.dataset.state = state.status;
+
+    // text that exists in the current variant
+    widget.querySelectorAll("[data-elapsed]").forEach((el) => { el.textContent = p.full; });
+    const hm = widget.querySelector("[data-hm]");
+    const sec = widget.querySelector("[data-s]");
+    if (hm) hm.textContent = p.hm;
+    if (sec) sec.textContent = p.s;
+    const dial = widget.querySelector(".v-c");
+    if (dial) dial.style.setProperty("--c-sweep", p.sweep + "deg");
+
+    // prototype chrome readout
+    pill.textContent = state.status === "running" ? "Running" : "Idle";
+    pill.classList.toggle("running", state.status === "running");
+    stateElapsed.textContent = p.full;
+  }
+
+  function renderVariant() {
+    widget.innerHTML = markup(variant);
+    const info = VARIANTS[variant];
+    switcherTitle.textContent = `${variant} — ${info.name}`;
+    switcherDesc.textContent = info.desc;
+    document.title = `PROTOTYPE (${variant}) — Desktop Timer UI`;
+    history.replaceState(null, "", `?variant=${variant}`);
+    paint();
+  }
+
+  function frame() {
+    paint();
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- state transitions ---------- */
+
+  function start() {
+    if (state.status !== "idle") return;
+    state.status = "running";
+    state.startedAt = Date.now();
+    paint();
+  }
+
+  function reset() {
+    if (state.status !== "running") return;
+    state.status = "idle";
+    state.startedAt = 0;
+    paint();
+  }
+
+  /* ---------- gestures: click / double-click / hold-drag ---------- */
+
+  let drag = null;
+  let lastTapAt = -Infinity;
+  let pendingStart = null;
+
+  function cancelPendingStart() {
+    if (pendingStart !== null) {
+      clearTimeout(pendingStart);
+      pendingStart = null;
+    }
+  }
+
+  function handleTap() {
+    const now = performance.now();
+    if (now - lastTapAt < DOUBLE_MS) {
+      // second tap within double-click window
+      lastTapAt = -Infinity;
+      cancelPendingStart();
+      if (state.status === "running") reset();
+      // Idle + double-click: ignored
+      return;
+    }
+    lastTapAt = now;
+    if (state.status === "idle") {
+      // wait to be sure it is not the first half of a double-click
+      pendingStart = window.setTimeout(() => {
+        pendingStart = null;
+        if (state.status === "idle") start();
+      }, DOUBLE_MS);
+    }
+    // Running + single tap: nothing
+  }
+
+  widget.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const rect = widget.getBoundingClientRect();
+    drag = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      centerX: rect.left + rect.width / 2,
+      centerY: rect.top + rect.height / 2,
+      downAt: performance.now(),
+      moved: false,
+    };
+    widget.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+
+  widget.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) > DRAG_THRESHOLD) {
+      drag.moved = true;
+      widget.classList.add("dragging");
+      cancelPendingStart();
+      lastTapAt = -Infinity;
+    }
+    if (drag.moved) {
+      const cx = Math.min(Math.max(drag.centerX + dx, 20), window.innerWidth - 20);
+      const cy = Math.min(Math.max(drag.centerY + dy, 20), window.innerHeight - 20);
+      widget.style.left = cx + "px";
+      widget.style.top = cy + "px";
+    }
+  });
+
+  function finishPointer(e, cancelled) {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const d = drag;
+    drag = null;
+    widget.classList.remove("dragging");
+    if (cancelled || d.moved) return;
+    if (performance.now() - d.downAt >= HOLD_MS) return; // press-and-hold in place: nothing
+    handleTap();
+  }
+
+  widget.addEventListener("pointerup", (e) => finishPointer(e, false));
+  widget.addEventListener("pointercancel", (e) => finishPointer(e, true));
+
+  /* ---------- variant switching ---------- */
+
+  function setVariant(next) {
+    variant = next;
+    renderVariant();
+  }
+
+  function stepVariant(delta) {
+    const i = ORDER.indexOf(variant);
+    setVariant(ORDER[(i + delta + ORDER.length) % ORDER.length]);
+  }
+
+  document.getElementById("prev").addEventListener("click", () => stepVariant(-1));
+  document.getElementById("next").addEventListener("click", () => stepVariant(1));
+
+  window.addEventListener("keydown", (e) => {
+    const t = e.target;
+    if (t instanceof HTMLElement && t.closest('input, textarea, [contenteditable="true"]')) return;
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      stepVariant(-1);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      stepVariant(1);
+    }
+  });
+
+  /* ---------- boot ---------- */
+
+  renderVariant();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
