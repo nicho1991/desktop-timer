@@ -13,8 +13,7 @@ const quit: HTMLButtonElement = quitButton;
 let isPointerInside = false;
 let isMenuOpen = false;
 
-// Chromium reports a second pointer id for captured mouse motion, so the
-// single mouse pointer is forwarded under one stable id.
+// Chromium reports a second pointer id for captured mouse motion; keep one stable id.
 const MOUSE_POINTER_ID = 1;
 
 function send(kind: PointerInputKind, event: PointerEvent): void {
@@ -72,7 +71,7 @@ function releasePointerCapture(pointerId: number): void {
   try {
     document.documentElement.releasePointerCapture(pointerId);
   } catch {
-    // The pointer was never captured.
+    return;
   }
 }
 
