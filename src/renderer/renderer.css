@@ -73,7 +73,7 @@ body {
   width: 152px;
 }
 
-.widget[data-state='idle']:hover {
+.widget[data-state='idle'][data-hovered='true'] {
   transform: scale(1.03);
 }
 
@@ -140,7 +140,7 @@ body {
     transition: none;
   }
 
-  .widget[data-state='idle']:hover {
+  .widget[data-state='idle'][data-hovered='true'] {
     transform: none;
   }
 

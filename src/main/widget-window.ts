@@ -1,35 +1,40 @@
 import { app, BrowserWindow, ipcMain, screen } from 'electron';
-import type { IpcMainEvent } from 'electron';
+import type { BrowserWindowConstructorOptions, IpcMainEvent } from 'electron';
 import path from 'node:path';
 
 import appConfig from '../shared/app-config.json';
 import { IPC_CHANNELS } from '../shared/bridge';
 import { parseWidgetMove } from '../shared/geometry';
-import type { Point } from '../shared/geometry';
+import type { Point, Rectangle } from '../shared/geometry';
+import { parsePointerInput } from '../shared/pointer-input';
 import type { TimerStatus } from '../shared/timer';
-import { attachMousePassthrough } from './mouse-passthrough';
 import { resolveLaunchPosition, windowBoundsAroundAnchor, windowPosition } from './position';
 import type { Display, Displays } from './position';
 import { rememberPosition } from './position-store';
-import { capsuleWidgetSize, idleWidgetSize, resizeAroundAnchor } from './widget-geometry';
+import {
+  capsuleWidgetSize,
+  idleWidgetSize,
+  inputWindowBounds,
+  resizeAroundAnchor,
+  widgetShapeRects,
+} from './widget-geometry';
+
+const MENU_WIDTH = 112;
+const MENU_HEIGHT = 40;
+const MENU_GAP = 4;
+
+export interface WidgetWindows {
+  readonly visual: BrowserWindow;
+  readonly input: BrowserWindow;
+  show(): void;
+}
 
 function toDisplay(display: Electron.Display): Display {
   return { bounds: display.bounds, workArea: display.workArea };
 }
 
-/** Creates the frameless, transparent window that hosts the Widget. */
-export function createWidgetWindow(rememberedPosition: Point | null): BrowserWindow {
-  const size = idleWidgetSize();
-  const displays: Displays = {
-    primary: toDisplay(screen.getPrimaryDisplay()),
-    connected: screen.getAllDisplays().map(toDisplay),
-  };
-  const bounds = windowBoundsAroundAnchor(
-    resolveLaunchPosition(rememberedPosition, displays),
-    size,
-  );
-
-  const browserWindow = new BrowserWindow({
+function windowOptions(bounds: Rectangle): BrowserWindowConstructorOptions {
+  return {
     ...bounds,
     title: appConfig.appName,
     frame: false,
@@ -59,58 +64,116 @@ export function createWidgetWindow(rememberedPosition: Point | null): BrowserWin
       webSecurity: true,
       allowRunningInsecureContent: false,
       webviewTag: false,
-      // Sandboxed preload scripts cannot require shared modules, so the shared
-      // IPC channel names travel to the preload script as an argument.
       additionalArguments: [`--desktop-timer-ipc=${JSON.stringify(IPC_CHANNELS)}`],
     },
-  });
+  };
+}
 
+function configureWindow(browserWindow: BrowserWindow): void {
   browserWindow.setMenuBarVisibility(false);
   browserWindow.setAlwaysOnTop(true);
   browserWindow.setSkipTaskbar(true);
   if (process.platform === 'darwin') {
-    // `visibleOnFullScreen` is a macOS-only option; on Linux, staying in the
-    // always-on-top layer is what keeps the Widget above fullscreen windows.
     browserWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   } else {
     browserWindow.setVisibleOnAllWorkspaces(true);
   }
-
   browserWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   browserWindow.webContents.on('will-navigate', (event) => {
     event.preventDefault();
   });
+}
+
+/** Creates the visual Widget window together with its click-forwarding input window. */
+export function createWidgetWindow(rememberedPosition: Point | null): WidgetWindows {
+  const displays: Displays = {
+    primary: toDisplay(screen.getPrimaryDisplay()),
+    connected: screen.getAllDisplays().map(toDisplay),
+  };
+  const visualBounds = windowBoundsAroundAnchor(
+    resolveLaunchPosition(rememberedPosition, displays),
+    idleWidgetSize(),
+  );
+
+  const visual = new BrowserWindow(windowOptions(visualBounds));
+  const input = new BrowserWindow(windowOptions(inputWindowBounds(visualBounds, 'idle')));
+  configureWindow(visual);
+  configureWindow(input);
+  visual.setIgnoreMouseEvents(true);
 
   let readyToShow = false;
   let rendererReady = false;
+  let inputReady = false;
   let shown = false;
   let timerStatus: TimerStatus = 'idle';
-  let draggingWidget = false;
-  let pressActive = false;
 
-  const detachMousePassthrough = attachMousePassthrough(browserWindow, () => ({
-    timerStatus,
-    isDragging: draggingWidget,
-    isPressActive: pressActive,
-  }));
+  let menuOpen = false;
+
+  const syncInputWindow = (): void => {
+    if (input.isDestroyed() || visual.isDestroyed()) {
+      return;
+    }
+    const widgetBounds = inputWindowBounds(visual.getBounds(), timerStatus);
+    if (!menuOpen) {
+      input.setBounds(widgetBounds);
+      input.setShape(widgetShapeRects(timerStatus));
+      return;
+    }
+    const menuY = widgetBounds.height + MENU_GAP;
+    input.setBounds({
+      x: widgetBounds.x,
+      y: widgetBounds.y,
+      width: Math.max(widgetBounds.width, MENU_WIDTH),
+      height: menuY + MENU_HEIGHT,
+    });
+    input.setShape([
+      ...widgetShapeRects(timerStatus),
+      { x: 0, y: menuY, width: MENU_WIDTH, height: MENU_HEIGHT },
+    ]);
+  };
+
+  const sendMenuLayout = (): void => {
+    if (input.isDestroyed()) {
+      return;
+    }
+    const widgetBounds = inputWindowBounds(visual.getBounds(), timerStatus);
+    input.webContents.send(
+      IPC_CHANNELS.menuLayout,
+      menuOpen
+        ? { x: 0, y: widgetBounds.height + MENU_GAP, width: MENU_WIDTH, height: MENU_HEIGHT }
+        : null,
+    );
+  };
+
+  const closeContextMenu = (): void => {
+    if (!menuOpen) {
+      return;
+    }
+    menuOpen = false;
+    syncInputWindow();
+    sendMenuLayout();
+  };
+
+  syncInputWindow();
 
   const showWhenReady = (): void => {
-    if (shown || !readyToShow || !rendererReady) {
+    if (shown || !readyToShow || !rendererReady || !inputReady) {
       return;
     }
     shown = true;
-    browserWindow.showInactive();
+    visual.showInactive();
+    input.showInactive();
   };
 
   const onRendererReady = (event: IpcMainEvent): void => {
-    if (event.sender === browserWindow.webContents) {
+    if (event.sender === visual.webContents) {
       rendererReady = true;
       showWhenReady();
     }
   };
 
   const onTimerStatus = (event: IpcMainEvent, status: unknown): void => {
-    if (event.sender !== browserWindow.webContents) {
+    if (event.sender !== visual.webContents) {
       return;
     }
     if (status !== 'idle' && status !== 'running') {
@@ -119,71 +182,133 @@ export function createWidgetWindow(rememberedPosition: Point | null): BrowserWin
     if (status === timerStatus) {
       return;
     }
+    closeContextMenu();
     timerStatus = status;
     const nextSize = status === 'running' ? capsuleWidgetSize() : idleWidgetSize();
-    browserWindow.setBounds(resizeAroundAnchor(browserWindow.getBounds(), nextSize));
+    visual.setBounds(resizeAroundAnchor(visual.getBounds(), nextSize));
+    syncInputWindow();
   };
 
   const onDragMove = (event: IpcMainEvent, move: unknown): void => {
-    if (event.sender !== browserWindow.webContents) {
+    if (event.sender !== visual.webContents) {
       return;
     }
     const delta = parseWidgetMove(move);
     if (delta === null || (delta.dx === 0 && delta.dy === 0)) {
       return;
     }
-    const currentBounds = browserWindow.getBounds();
-    browserWindow.setBounds({
+    const currentBounds = visual.getBounds();
+    visual.setBounds({
       ...currentBounds,
       x: currentBounds.x + delta.dx,
       y: currentBounds.y + delta.dy,
     });
+    syncInputWindow();
   };
 
   const onDragging = (event: IpcMainEvent, isDragging: unknown): void => {
-    if (event.sender !== browserWindow.webContents || typeof isDragging !== 'boolean') {
+    if (event.sender !== visual.webContents || typeof isDragging !== 'boolean') {
       return;
     }
-    draggingWidget = isDragging;
-    if (!draggingWidget) {
-      // The Drag has ended, so the Widget now sits at the Position to restore
-      // on the next launch.
-      rememberPosition(windowPosition(browserWindow.getBounds()));
+    if (!isDragging) {
+      rememberPosition(windowPosition(visual.getBounds()));
     }
   };
 
-  const onPressActive = (event: IpcMainEvent, isActive: unknown): void => {
-    if (event.sender !== browserWindow.webContents || typeof isActive !== 'boolean') {
+  const onPointerInput = (event: IpcMainEvent, payload: unknown): void => {
+    if (event.sender !== input.webContents) {
       return;
     }
-    pressActive = isActive;
+    const pointerInput = parsePointerInput(payload);
+    if (pointerInput === null || visual.isDestroyed()) {
+      return;
+    }
+    visual.webContents.send(IPC_CHANNELS.pointerInput, pointerInput);
   };
 
-  browserWindow.once('ready-to-show', () => {
+  const openContextMenu = (event: IpcMainEvent): void => {
+    if (event.sender !== input.webContents) {
+      return;
+    }
+    menuOpen = true;
+    syncInputWindow();
+    sendMenuLayout();
+  };
+
+  const onMenuClose = (event: IpcMainEvent): void => {
+    if (event.sender !== input.webContents) {
+      return;
+    }
+    closeContextMenu();
+  };
+
+  const onQuit = (event: IpcMainEvent): void => {
+    if (event.sender !== input.webContents) {
+      return;
+    }
+    app.quit();
+  };
+
+  visual.once('ready-to-show', () => {
     readyToShow = true;
     showWhenReady();
   });
+
+  input.webContents.once('did-finish-load', () => {
+    inputReady = true;
+    showWhenReady();
+  });
+
   ipcMain.on(IPC_CHANNELS.rendererReady, onRendererReady);
   ipcMain.on(IPC_CHANNELS.timerStatus, onTimerStatus);
   ipcMain.on(IPC_CHANNELS.dragMove, onDragMove);
   ipcMain.on(IPC_CHANNELS.dragging, onDragging);
-  ipcMain.on(IPC_CHANNELS.pressActive, onPressActive);
+  ipcMain.on(IPC_CHANNELS.pointerInput, onPointerInput);
+  ipcMain.on(IPC_CHANNELS.contextMenu, openContextMenu);
+  ipcMain.on(IPC_CHANNELS.menuClose, onMenuClose);
+  ipcMain.on(IPC_CHANNELS.quit, onQuit);
 
-  browserWindow.on('closed', () => {
-    detachMousePassthrough();
+  visual.on('closed', () => {
     ipcMain.removeListener(IPC_CHANNELS.rendererReady, onRendererReady);
     ipcMain.removeListener(IPC_CHANNELS.timerStatus, onTimerStatus);
     ipcMain.removeListener(IPC_CHANNELS.dragMove, onDragMove);
     ipcMain.removeListener(IPC_CHANNELS.dragging, onDragging);
-    ipcMain.removeListener(IPC_CHANNELS.pressActive, onPressActive);
+    ipcMain.removeListener(IPC_CHANNELS.pointerInput, onPointerInput);
+    ipcMain.removeListener(IPC_CHANNELS.contextMenu, openContextMenu);
+    ipcMain.removeListener(IPC_CHANNELS.menuClose, onMenuClose);
+    ipcMain.removeListener(IPC_CHANNELS.quit, onQuit);
+    if (!input.isDestroyed()) {
+      input.destroy();
+    }
   });
 
-  browserWindow
-    .loadFile(path.join(__dirname, '..', 'renderer', 'index.html'))
+  input.on('closed', () => {
+    if (!visual.isDestroyed()) {
+      visual.destroy();
+    }
+  });
+
+  visual.loadFile(path.join(__dirname, '..', 'renderer', 'index.html')).catch((error: unknown) => {
+    console.error('Failed to load the Widget renderer', error);
+    app.quit();
+  });
+  input
+    .loadFile(path.join(__dirname, '..', 'renderer', 'input', 'index.html'))
     .catch((error: unknown) => {
-      console.error('Failed to load the Widget renderer', error);
+      console.error('Failed to load the Widget input renderer', error);
       app.quit();
     });
 
-  return browserWindow;
+  return {
+    visual,
+    input,
+    show(): void {
+      if (!visual.isDestroyed()) {
+        visual.showInactive();
+      }
+      if (!input.isDestroyed()) {
+        input.showInactive();
+      }
+    },
+  };
 }

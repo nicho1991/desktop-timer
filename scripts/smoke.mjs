@@ -66,7 +66,10 @@ async function waitForPageTarget(port, child, getLog, timeoutMs) {
       if (response.ok) {
         const targets = await response.json();
         const page = targets.find(
-          (target) => target.type === 'page' && typeof target.webSocketDebuggerUrl === 'string',
+          (target) =>
+            target.type === 'page' &&
+            typeof target.webSocketDebuggerUrl === 'string' &&
+            !String(target.url).includes('/input/'),
         );
         if (page !== undefined) {
           return page;
@@ -135,6 +138,97 @@ function connectToPage(webSocketDebuggerUrl) {
       socket.close();
     },
   };
+}
+
+function startX11Helper() {
+  const child = spawn('python3', [path.join(rootDir, 'scripts', 'x11-input.py'), display], {
+    env,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const lines = [];
+  const waiters = [];
+  let buffer = '';
+  child.stdout.on('data', (chunk) => {
+    buffer += chunk.toString();
+    let index = buffer.indexOf('\n');
+    while (index >= 0) {
+      const line = buffer.slice(0, index).trim();
+      buffer = buffer.slice(index + 1);
+      const waiter = waiters.shift();
+      if (waiter === undefined) {
+        lines.push(line);
+      } else {
+        waiter(line);
+      }
+      index = buffer.indexOf('\n');
+    }
+  });
+  child.stderr.on('data', (chunk) => {
+    appLog += chunk.toString();
+  });
+
+  async function send(command) {
+    child.stdin.write(`${command}\n`);
+    const line =
+      lines.length > 0
+        ? lines.shift()
+        : await new Promise((resolve) => {
+            waiters.push(resolve);
+          });
+    if (line !== 'ok' && !line.startsWith('presses ') && !line.startsWith('normal ')) {
+      throw new Error(`The X11 helper rejected "${command}": ${line}`);
+    }
+    return line;
+  }
+
+  return { child, send };
+}
+
+function statusNotifierItems() {
+  const result = spawnSync(
+    'gdbus',
+    [
+      'call',
+      '--session',
+      '--dest',
+      'org.kde.StatusNotifierWatcher',
+      '--object-path',
+      '/StatusNotifierWatcher',
+      '--method',
+      'org.freedesktop.DBus.Properties.Get',
+      'org.kde.StatusNotifierWatcher',
+      'RegisteredStatusNotifierItems',
+    ],
+    { encoding: 'utf8' },
+  );
+  if (result.error !== undefined || result.status !== 0) {
+    return null;
+  }
+  const matches = result.stdout.match(
+    /:[0-9.]+\/StatusNotifierItem|org\.freedesktop\.StatusNotifierItem-[^'\]]+/g,
+  );
+  return matches ?? [];
+}
+
+function statusNotifierToolTip(item) {
+  const destination = item.split('/')[0];
+  const result = spawnSync(
+    'gdbus',
+    [
+      'call',
+      '--session',
+      '--dest',
+      destination,
+      '--object-path',
+      '/StatusNotifierItem',
+      '--method',
+      'org.freedesktop.DBus.Properties.Get',
+      'org.kde.StatusNotifierItem',
+      'ToolTip',
+    ],
+    { encoding: 'utf8' },
+  );
+  return result.status === 0 ? result.stdout : null;
 }
 
 const SNAPSHOT_EXPRESSION = `(() => {
@@ -241,67 +335,29 @@ async function waitForSnapshot(cdp, child, getLog, description, timeoutMs, accep
   );
 }
 
-async function clickAt(cdp, x, y) {
-  await cdp.send('Input.dispatchMouseEvent', {
-    type: 'mouseMoved',
-    x,
-    y,
-    button: 'none',
-    clickCount: 0,
-  });
-  await cdp.send('Input.dispatchMouseEvent', {
-    type: 'mousePressed',
-    x,
-    y,
-    button: 'left',
-    clickCount: 1,
-  });
-  await cdp.send('Input.dispatchMouseEvent', {
-    type: 'mouseReleased',
-    x,
-    y,
-    button: 'left',
-    clickCount: 1,
-  });
+async function screenPointOf(cdp, x, y) {
+  const origin = await cdp.evaluate('({ x: window.screenX, y: window.screenY })');
+  return { x: Math.round(origin.x + x), y: Math.round(origin.y + y) };
+}
+
+async function clickAt(cdp, x, y, button = 1) {
+  const point = await screenPointOf(cdp, x, y);
+  await x11.send(`click ${String(point.x)} ${String(point.y)} ${String(button)}`);
 }
 
 async function pressAt(cdp, x, y) {
-  await cdp.send('Input.dispatchMouseEvent', {
-    type: 'mouseMoved',
-    x,
-    y,
-    button: 'none',
-    clickCount: 0,
-  });
-  await cdp.send('Input.dispatchMouseEvent', {
-    type: 'mousePressed',
-    x,
-    y,
-    button: 'left',
-    buttons: 1,
-    clickCount: 1,
-  });
+  const point = await screenPointOf(cdp, x, y);
+  await x11.send(`move ${String(point.x)} ${String(point.y)}`);
+  await x11.send('press 1');
 }
 
 async function movePointerTo(cdp, x, y) {
-  await cdp.send('Input.dispatchMouseEvent', {
-    type: 'mouseMoved',
-    x,
-    y,
-    button: 'left',
-    buttons: 1,
-    clickCount: 0,
-  });
+  const point = await screenPointOf(cdp, x, y);
+  await x11.send(`move ${String(point.x)} ${String(point.y)}`);
 }
 
-async function releaseAt(cdp, x, y) {
-  await cdp.send('Input.dispatchMouseEvent', {
-    type: 'mouseReleased',
-    x,
-    y,
-    button: 'left',
-    clickCount: 1,
-  });
+async function releaseAt() {
+  await x11.send('release 1');
 }
 
 function parseElapsedSeconds(text) {
@@ -377,6 +433,25 @@ async function stopProcess(child) {
   }
 }
 
+async function reapElectronProcesses() {
+  const pids = listElectronMainPids(userDataDir);
+  for (const pid of pids) {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // The process is already gone.
+    }
+  }
+  if (pids.length > 0) {
+    await delay(300);
+  }
+  assert.equal(
+    listElectronMainPids(userDataDir).length,
+    0,
+    'No Widget process should be left running after cleanup',
+  );
+}
+
 function managedWindowNames() {
   const result = spawnSync('xprop', ['-root', '_NET_CLIENT_LIST'], { encoding: 'utf8', env });
   if (result.error !== undefined || result.status !== 0) {
@@ -401,8 +476,13 @@ let relaunchedChild;
 let cdp;
 let relaunchCdp;
 let appLog = '';
+let x11;
 
 try {
+  const trayItemsBefore = statusNotifierItems();
+  x11 = startX11Helper();
+  await x11.send('move 8 8');
+
   const port = await getFreePort();
   firstChild = spawn(
     'npm',
@@ -472,13 +552,18 @@ try {
   assert.equal(snapshot.hasWindowRequire, 'undefined');
   assert.equal(snapshot.hasWindowProcess, 'undefined');
   assert.deepEqual(snapshot.bridgeKeys, [
+    'closeContextMenu',
     'getAccentColor',
     'getDoubleClickInterval',
     'moveWidgetBy',
     'notifyReady',
+    'onMenuLayout',
+    'onPointerInput',
+    'requestQuit',
+    'sendPointerInput',
     'setDragging',
-    'setPressActive',
     'setTimerStatus',
+    'showContextMenu',
   ]);
   assert.ok(snapshot.csp !== null && snapshot.csp.includes("default-src 'none'"));
   assert.ok(snapshot.csp.includes("script-src 'self'"));
@@ -500,6 +585,99 @@ try {
     'The renderer should read the configured double-click interval',
   );
 
+  // The tray icon registers with the Plasma StatusNotifierItem watcher.
+  if (trayItemsBefore !== null) {
+    const trayItemsAfter = statusNotifierItems() ?? [];
+    const newItems = trayItemsAfter.filter((item) => !trayItemsBefore.includes(item));
+    const ourItems = newItems.filter((item) => {
+      const toolTip = statusNotifierToolTip(item) ?? '';
+      return toolTip.includes('Desktop Timer');
+    });
+    assert.equal(
+      ourItems.length,
+      1,
+      `Expected one new Desktop Timer StatusNotifierItem, found ${JSON.stringify(newItems)}`,
+    );
+  }
+
+  // A normal overlapping window raised above the Widget must not steal the
+  // click, and a click on the transparent padding must pass through to the
+  // window beneath instead of performing Start.
+  const paddingSnapshot = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  await x11.send(
+    `beneath ${String(paddingSnapshot.screenX)} ${String(paddingSnapshot.screenY)} ${String(paddingSnapshot.innerWidth)} ${String(paddingSnapshot.innerHeight)}`,
+  );
+  await delay(300);
+  const paddingPoint = {
+    x: paddingSnapshot.screenX + 6,
+    y: paddingSnapshot.screenY + 6,
+  };
+  await x11.send(`click ${String(paddingPoint.x)} ${String(paddingPoint.y)} 1`);
+  await delay(doubleClickIntervalMs + 350);
+  const afterPaddingClick = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(
+    afterPaddingClick.state,
+    'idle',
+    'A click on the transparent padding should not Start',
+  );
+  assert.equal(afterPaddingClick.elapsed.text, '');
+  const beneathPresses = await x11.send('beneath-presses');
+  assert.equal(
+    beneathPresses,
+    'presses 1',
+    `A click on the transparent padding should reach the window beneath, got ${beneathPresses}`,
+  );
+
+  await x11.send('beneath-destroy');
+  const normalPosition = await x11.send(
+    `normal ${String(paddingSnapshot.screenX)} ${String(paddingSnapshot.screenY)} ${String(paddingSnapshot.innerWidth)} ${String(paddingSnapshot.innerHeight)}`,
+  );
+  const [, normalX, normalY] = normalPosition.split(' ').map(Number);
+  const widgetCentre = {
+    x: paddingSnapshot.screenX + paddingSnapshot.widget.centreX,
+    y: paddingSnapshot.screenY + paddingSnapshot.widget.centreY,
+  };
+  assert.ok(
+    widgetCentre.x >= normalX &&
+      widgetCentre.x <= normalX + paddingSnapshot.innerWidth &&
+      widgetCentre.y >= normalY &&
+      widgetCentre.y <= normalY + paddingSnapshot.innerHeight,
+    `Expected the raised normal window at (${String(normalX)}, ${String(normalY)}) to cover the Widget centre (${String(widgetCentre.x)}, ${String(widgetCentre.y)})`,
+  );
+  await delay(300);
+  await clickAt(cdp, afterPaddingClick.widget.centreX, afterPaddingClick.widget.centreY);
+  const clickedOverNormalWindow = await waitForSnapshot(
+    cdp,
+    firstChild,
+    getLog,
+    'the Running Capsule after a real click over a raised normal window',
+    5000,
+    (candidate) => candidate.state === 'running' && Math.abs(candidate.innerWidth - 232) <= 4,
+  );
+  assert.equal(clickedOverNormalWindow.state, 'running');
+  await clickAt(
+    cdp,
+    clickedOverNormalWindow.widget.centreX,
+    clickedOverNormalWindow.widget.centreY,
+  );
+  await delay(60);
+  await clickAt(
+    cdp,
+    clickedOverNormalWindow.widget.centreX,
+    clickedOverNormalWindow.widget.centreY,
+  );
+  const resetAfterRealClick = await waitForSnapshot(
+    cdp,
+    firstChild,
+    getLog,
+    'the Idle Circle after a real double-click Reset',
+    5000,
+    (candidate) => candidate.state === 'idle' && Math.abs(candidate.innerWidth - 136) <= 4,
+  );
+  assert.equal(resetAfterRealClick.state, 'idle');
+  await x11.send('normal-destroy');
+  await delay(300);
+
   // Press-and-hold-and-drag moves the Widget while Idle without performing Start.
   const idleBeforeDrag = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   await pressAt(cdp, idleBeforeDrag.widget.centreX, idleBeforeDrag.widget.centreY);
@@ -519,7 +697,7 @@ try {
     Math.abs(draggedIdle.widget.width - 56) <= 3,
     `The Widget should keep its Circle form while dragged in Idle, got ${String(draggedIdle.widget.width)}`,
   );
-  await releaseAt(cdp, idleBeforeDrag.widget.centreX + 40, idleBeforeDrag.widget.centreY + 30);
+  await releaseAt();
   await delay(600);
   const afterIdleDrag = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   assert.equal(afterIdleDrag.state, 'idle', 'Dragging while Idle should never perform Start');
@@ -535,7 +713,7 @@ try {
     quickDragBefore.widget.centreY + 10,
   );
   await delay(60);
-  await releaseAt(cdp, quickDragBefore.widget.centreX + 20, quickDragBefore.widget.centreY + 10);
+  await releaseAt();
   await delay(doubleClickIntervalMs + 350);
   const afterQuickDrag = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   const quickMovedX = afterQuickDrag.screenX - quickDragBefore.screenX;
@@ -550,7 +728,7 @@ try {
   // Pressing and holding without moving does nothing while Idle.
   await pressAt(cdp, afterQuickDrag.widget.centreX, afterQuickDrag.widget.centreY);
   await delay(500);
-  await releaseAt(cdp, afterIdleDrag.widget.centreX, afterIdleDrag.widget.centreY);
+  await releaseAt();
   await delay(600);
   const afterIdlePressHold = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   assert.equal(afterIdlePressHold.state, 'idle', 'A Hold should never perform Start');
@@ -665,7 +843,7 @@ try {
   // Press-and-hold without moving leaves the Running Timer unchanged.
   await pressAt(cdp, afterRunningClick.widget.centreX, afterRunningClick.widget.centreY);
   await delay(doubleClickIntervalMs + 250);
-  await releaseAt(cdp, afterRunningClick.widget.centreX, afterRunningClick.widget.centreY);
+  await releaseAt();
   await delay(600);
   const afterHold = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   assert.equal(afterHold.state, 'running');
@@ -698,7 +876,7 @@ try {
     draggedRunningSeconds !== null && draggedRunningSeconds >= afterClickSeconds,
     `Dragging while Running should not alter Elapsed (${afterRunningClick.elapsed.text} -> ${draggedRunning.elapsed.text})`,
   );
-  await releaseAt(cdp, runningDragX, runningDragY);
+  await releaseAt();
   await delay(300);
   const afterRunningDrag = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   assert.equal(afterRunningDrag.state, 'running', 'Dragging while Running should never Reset');
@@ -711,7 +889,7 @@ try {
   // Pressing and holding without moving does nothing while Running.
   await pressAt(cdp, afterRunningDrag.widget.centreX, afterRunningDrag.widget.centreY);
   await delay(500);
-  await releaseAt(cdp, afterRunningDrag.widget.centreX, afterRunningDrag.widget.centreY);
+  await releaseAt();
   await delay(300);
   const afterRunningHold = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   assert.equal(afterRunningHold.state, 'running', 'A Hold should never Reset');
@@ -799,7 +977,7 @@ try {
   // A press-and-hold while Idle does nothing either.
   await pressAt(cdp, reset.widget.centreX, reset.widget.centreY);
   await delay(doubleClickIntervalMs + 250);
-  await releaseAt(cdp, reset.widget.centreX, reset.widget.centreY);
+  await releaseAt();
   await delay(doubleClickIntervalMs + 300);
   const afterIdleHold = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   assert.equal(afterIdleHold.state, 'idle');
@@ -857,7 +1035,9 @@ try {
     await globalThis.fetch(`http://127.0.0.1:${port}/json/list`)
   ).json();
   assert.equal(
-    pagesAfterSecondLaunch.filter((target) => target.type === 'page').length,
+    pagesAfterSecondLaunch.filter(
+      (target) => target.type === 'page' && !String(target.url).includes('/input/'),
+    ).length,
     1,
     'A second launch should not create another Widget',
   );
@@ -884,6 +1064,7 @@ try {
   const defaultAnchorY = snapshot.screenY + snapshot.widget.centreY;
   await stopProcess(firstChild);
   firstChild = undefined;
+  await reapElectronProcesses();
   await delay(300);
 
   const relaunchPort = await getFreePort();
@@ -939,8 +1120,38 @@ try {
     `The next launch should show the Idle Circle, got ${String(restored.widget.width)}`,
   );
 
+  // Right-clicking the Widget opens its menu, and choosing Quit exits cleanly.
+  await clickAt(relaunchCdp, restored.widget.centreX, restored.widget.centreY, 3);
+  await delay(400);
+  const idleInputOrigin = {
+    x: restored.screenX + restored.innerWidth / 2 - 28,
+    y: restored.screenY + restored.innerHeight / 2 - 28,
+  };
+  await x11.send(`click ${String(idleInputOrigin.x + 56)} ${String(idleInputOrigin.y + 80)} 1`);
+  const quitResult = await waitForExit(relaunchedChild, 10000);
+  relaunchedChild = undefined;
+  assert.equal(
+    quitResult.code,
+    0,
+    `Choosing Quit from the Widget menu should exit cleanly; got code ${String(quitResult.code)}: ${quitResult.log}`,
+  );
+  await delay(500);
+  assert.equal(
+    listElectronMainPids(userDataDir).length,
+    0,
+    'Quitting should leave no Widget process behind',
+  );
+  if (trayItemsBefore !== null) {
+    const trayItemsAfterQuit = statusNotifierItems() ?? [];
+    const ourItems = trayItemsAfterQuit.filter((item) => {
+      const toolTip = statusNotifierToolTip(item) ?? '';
+      return toolTip.includes('Desktop Timer');
+    });
+    assert.equal(ourItems.length, 0, 'Quitting should remove the tray icon');
+  }
+
   console.log(
-    `Smoke check passed: the Idle Widget appeared (${snapshot.dark ? 'dark' : 'light'} Surface, Accent ${snapshot.accent}, ${String(snapshot.innerWidth)}x${String(snapshot.innerHeight)} window), a single click entered Running with a ${String(running.widget.width)}x${String(running.widget.height)} Capsule at ${running.elapsed.text} Elapsed, a double-click Reset returned it to the Idle Circle with Elapsed at zero, an Idle double-click and press-and-hold did nothing, runs on XWayland, a second launch created no second Widget, the moved Position was remembered in position.json, and launching again after quitting while Running came back Idle at zero Elapsed at (${String(restoredAnchorX)}, ${String(restoredAnchorY)}).`,
+    `Smoke check passed: the Idle Widget appeared (${snapshot.dark ? 'dark' : 'light'} Surface, Accent ${snapshot.accent}, ${String(snapshot.innerWidth)}x${String(snapshot.innerHeight)} window), a single click entered Running with a ${String(running.widget.width)}x${String(running.widget.height)} Capsule at ${running.elapsed.text} Elapsed, a double-click Reset returned it to the Idle Circle with Elapsed at zero, an Idle double-click and press-and-hold did nothing, runs on XWayland, a second launch created no second Widget, the moved Position was remembered in position.json, launching again after quitting while Running came back Idle at zero Elapsed at (${String(restoredAnchorX)}, ${String(restoredAnchorY)}), real XTest clicks started the Capsule and passed padding clicks through to a raised normal window beneath, the tray icon registered with the StatusNotifierItem watcher, and choosing Quit from the Widget menu exited cleanly.`,
   );
 } catch (error) {
   console.error('Smoke check failed:', error instanceof Error ? error.message : error);
@@ -954,5 +1165,14 @@ try {
   await stopProcess(firstChild);
   await stopProcess(secondChild);
   await stopProcess(relaunchedChild);
+  await reapElectronProcesses();
+  if (x11 !== undefined) {
+    try {
+      await x11.send('quit');
+    } catch {
+      // The helper is already gone.
+    }
+    await stopProcess(x11.child);
+  }
   rmSync(userDataDir, { recursive: true, force: true });
 }

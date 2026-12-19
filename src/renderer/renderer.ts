@@ -1,5 +1,6 @@
 import { DEFAULT_ACCENT_COLOR, DEFAULT_DOUBLE_CLICK_INTERVAL_MS } from '../shared/defaults.js';
 import type { Point } from '../shared/geometry.js';
+import type { PointerInput } from '../shared/pointer-input.js';
 import {
   advanceTimer,
   cancelPress,
@@ -33,6 +34,8 @@ let doubleClickIntervalMs = DEFAULT_DOUBLE_CLICK_INTERVAL_MS;
 let pendingClickTimeout: number | undefined;
 let tickTimeout: number | undefined;
 let pressedPointerId: number | null = null;
+
+const HOVERED_ATTRIBUTE = 'data-hovered';
 
 function applyAccentColor(accentColor: string): void {
   document.documentElement.style.setProperty('--accent', accentColor);
@@ -106,32 +109,26 @@ function updateFromClock(): void {
   );
 }
 
-function pointerPoint(event: PointerEvent): Point {
+function pointerPoint(event: PointerInput): Point {
   return { x: event.screenX, y: event.screenY };
 }
 
-// Dragging is driven by pointer events plus the bridge rather than a CSS
-// app-region drag, so presses still reach the gesture logic.
-widget.addEventListener('pointerdown', (event: PointerEvent) => {
+// Pointer input arrives from the click-through-safe input window, so the
+// gesture logic is driven by forwarded events rather than DOM pointer events.
+function handlePointerDown(event: PointerInput): void {
   if (event.button !== 0) {
     return;
   }
   if (state.press?.isDragging === true) {
     window.desktopTimer.setDragging(false);
   }
-  window.desktopTimer.setPressActive(true);
   pressedPointerId = event.pointerId;
-  try {
-    widget.setPointerCapture(event.pointerId);
-  } catch {
-    // The window-level listeners still see pointer events without capture.
-  }
-  // A press that never saw its release (for example one released over the
-  // click-through margin) is dropped rather than left stuck in place.
+  // A press that never saw its release is dropped rather than left stuck in
+  // place.
   state = pressWidget(cancelPress(state), Date.now(), pointerPoint(event));
-});
+}
 
-window.addEventListener('pointermove', (event: PointerEvent) => {
+function handlePointerMove(event: PointerInput): void {
   const press = state.press;
   if (pressedPointerId !== event.pointerId || press === null) {
     return;
@@ -145,9 +142,9 @@ window.addEventListener('pointermove', (event: PointerEvent) => {
   if (dragged.move !== null) {
     window.desktopTimer.moveWidgetBy(dragged.move);
   }
-});
+}
 
-function endPress(event: PointerEvent, isCancelled: boolean): void {
+function handlePressEnd(event: PointerInput, isCancelled: boolean): void {
   if (pressedPointerId !== event.pointerId || state.press === null) {
     return;
   }
@@ -159,16 +156,30 @@ function endPress(event: PointerEvent, isCancelled: boolean): void {
   if (wasDragging) {
     window.desktopTimer.setDragging(false);
   }
-  window.desktopTimer.setPressActive(false);
   commit(next, now);
 }
 
-window.addEventListener('pointerup', (event: PointerEvent) => {
-  endPress(event, false);
-});
-
-window.addEventListener('pointercancel', (event: PointerEvent) => {
-  endPress(event, true);
+window.desktopTimer.onPointerInput((event: PointerInput) => {
+  switch (event.kind) {
+    case 'down':
+      handlePointerDown(event);
+      break;
+    case 'move':
+      handlePointerMove(event);
+      break;
+    case 'up':
+      handlePressEnd(event, false);
+      break;
+    case 'cancel':
+      handlePressEnd(event, true);
+      break;
+    case 'enter':
+      widget.setAttribute(HOVERED_ATTRIBUTE, 'true');
+      break;
+    case 'leave':
+      widget.removeAttribute(HOVERED_ATTRIBUTE);
+      break;
+  }
 });
 
 async function initialise(): Promise<void> {

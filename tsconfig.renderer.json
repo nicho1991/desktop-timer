@@ -10,5 +10,5 @@
     "noEmit": false,
     "sourceMap": true
   },
-  "include": ["src/renderer/**/*.ts", "src/shared/**/*.ts"]
+  "include": ["src/renderer/**/*.ts", "src/input/**/*.ts", "src/shared/**/*.ts"]
 }

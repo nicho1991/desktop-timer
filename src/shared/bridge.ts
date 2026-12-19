@@ -1,5 +1,13 @@
 import type { WidgetMove } from './geometry';
+import type { PointerInput } from './pointer-input';
 import type { TimerStatus } from './timer';
+
+export interface MenuLayout {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
 
 export const IPC_CHANNELS = {
   accentColor: 'accent-color:get',
@@ -8,7 +16,11 @@ export const IPC_CHANNELS = {
   timerStatus: 'timer:status',
   dragMove: 'widget:drag-move',
   dragging: 'widget:dragging',
-  pressActive: 'widget:press-active',
+  pointerInput: 'widget:pointer-input',
+  contextMenu: 'widget:context-menu',
+  menuClose: 'widget:menu-close',
+  menuLayout: 'widget:menu-layout',
+  quit: 'widget:quit',
 } as const;
 
 export type IpcChannels = {
@@ -22,5 +34,10 @@ export interface DesktopTimerBridge {
   setTimerStatus(status: TimerStatus): void;
   moveWidgetBy(move: WidgetMove): void;
   setDragging(isDragging: boolean): void;
-  setPressActive(isActive: boolean): void;
+  sendPointerInput(event: PointerInput): void;
+  onPointerInput(listener: (event: PointerInput) => void): void;
+  showContextMenu(): void;
+  closeContextMenu(): void;
+  requestQuit(): void;
+  onMenuLayout(listener: (layout: MenuLayout | null) => void): void;
 }
