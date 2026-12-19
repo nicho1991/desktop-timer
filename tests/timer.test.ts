@@ -1,12 +1,25 @@
 import { describe, expect, it } from 'vitest';
 
-import { advanceTimer, clickTimer, elapsedMs, formatElapsed, idleTimer } from '../src/shared/timer';
+import {
+  advanceTimer,
+  clickTimer,
+  elapsedMs,
+  formatElapsed,
+  idleTimer,
+  pressTimer,
+  releaseTimer,
+} from '../src/shared/timer';
 
 const INTERVAL = 400;
 
 describe('idleTimer', () => {
   it('starts Idle with no Start instant and no pending click', () => {
-    expect(idleTimer()).toEqual({ status: 'idle', startInstant: null, pendingClickInstant: null });
+    expect(idleTimer()).toEqual({
+      status: 'idle',
+      startInstant: null,
+      pendingClickInstant: null,
+      pressedInstant: null,
+    });
   });
 
   it('reports Elapsed as zero while Idle regardless of the clock', () => {
@@ -33,6 +46,7 @@ describe('clickTimer while Idle', () => {
       status: 'running',
       startInstant: 1_000,
       pendingClickInstant: null,
+      pressedInstant: null,
     });
   });
 
@@ -66,7 +80,8 @@ describe('clickTimer while Idle', () => {
     expect(lateClick).toEqual({
       status: 'running',
       startInstant: 1_000,
-      pendingClickInstant: null,
+      pendingClickInstant: 1_400,
+      pressedInstant: null,
     });
   });
 
@@ -90,11 +105,26 @@ describe('clickTimer while Running', () => {
     const running = runningTimer();
     const clicked = clickTimer(running, 5_000, INTERVAL);
 
-    expect(clicked).toEqual(running);
     expect(clicked.status).toBe('running');
     expect(clicked.startInstant).toBe(1_000);
     expect(elapsedMs(clicked, 5_000)).toBe(4_000);
     expect(elapsedMs(clicked, 6_000)).toBe(5_000);
+    expect(advanceTimer(clicked, 5_400, INTERVAL)).toEqual(running);
+  });
+
+  it('performs Reset on a double-click while Running', () => {
+    const running = runningTimer(1_000);
+    const firstClick = clickTimer(running, 5_000, INTERVAL);
+
+    expect(firstClick.status).toBe('running');
+    expect(elapsedMs(firstClick, 6_000)).toBe(5_000);
+
+    const reset = clickTimer(firstClick, 5_200, INTERVAL);
+
+    expect(reset.status).toBe('idle');
+    expect(reset.startInstant).toBeNull();
+    expect(elapsedMs(reset, 10_000)).toBe(0);
+    expect(formatElapsed(elapsedMs(reset, 10_000))).toBe('0:00:00');
   });
 
   it('keeps advancing Elapsed through a long gap without any intervening events', () => {
@@ -149,3 +179,133 @@ describe('formatElapsed', () => {
     expect(formatElapsed(-1_500)).toBe('0:00:00');
   });
 });
+
+describe.each([200, 250, 400, 600, 1_000])(
+  'gesture decisions with a %ims double-click interval',
+  (interval) => {
+    function runningTimerAt(startInstant: number) {
+      const clicked = clickTimer(idleTimer(), startInstant, interval);
+      return advanceTimer(clicked, startInstant + interval, interval);
+    }
+
+    it('ignores an Idle double-click just inside the window, even after the window elapses', () => {
+      const firstClick = clickTimer(idleTimer(), 1_000, interval);
+      const secondClick = clickTimer(firstClick, 1_000 + interval - 1, interval);
+
+      expect(secondClick).toEqual(idleTimer());
+      expect(advanceTimer(secondClick, 1_000 + interval * 3, interval)).toEqual(idleTimer());
+      expect(elapsedMs(secondClick, 1_000 + interval * 3)).toBe(0);
+    });
+
+    it('performs Start when a second Idle click lands at the window boundary', () => {
+      const firstClick = clickTimer(idleTimer(), 1_000, interval);
+      const secondClick = clickTimer(firstClick, 1_000 + interval, interval);
+
+      expect(secondClick.status).toBe('running');
+      expect(secondClick.startInstant).toBe(1_000);
+    });
+
+    it('performs Reset on a Running double-click just inside the window', () => {
+      const running = runningTimerAt(1_000);
+      const firstClick = clickTimer(running, 5_000, interval);
+      const reset = clickTimer(firstClick, 5_000 + interval - 1, interval);
+
+      expect(reset).toEqual(idleTimer());
+      expect(elapsedMs(reset, 9_000)).toBe(0);
+    });
+
+    it('does not Reset when a Running second click lands at the window boundary', () => {
+      const running = runningTimerAt(1_000);
+      const firstClick = clickTimer(running, 5_000, interval);
+      const secondClick = clickTimer(firstClick, 5_000 + interval, interval);
+
+      expect(secondClick.status).toBe('running');
+      expect(secondClick.startInstant).toBe(1_000);
+      expect(secondClick.pendingClickInstant).toBe(5_000 + interval);
+      expect(elapsedMs(secondClick, 5_000 + interval)).toBe(4_000 + interval);
+      expect(
+        advanceTimer(secondClick, 5_000 + interval * 2, interval).pendingClickInstant,
+      ).toBeNull();
+    });
+
+    it('does not Reset when two Running clicks are separated by more than the window', () => {
+      const running = runningTimerAt(1_000);
+      const firstClick = clickTimer(running, 5_000, interval);
+      const laterClick = clickTimer(firstClick, 5_000 + interval + 1, interval);
+
+      expect(laterClick.status).toBe('running');
+      expect(laterClick.startInstant).toBe(1_000);
+      expect(laterClick.pendingClickInstant).toBe(5_000 + interval + 1);
+    });
+
+    it('treats a release just inside the hold threshold as a click', () => {
+      const pressed = pressTimer(idleTimer(), 2_000, interval);
+      const releaseInstant = 2_000 + interval - 1;
+      const released = releaseTimer(pressed, releaseInstant, interval);
+
+      expect(released.status).toBe('idle');
+      expect(released.pendingClickInstant).toBe(releaseInstant);
+      expect(advanceTimer(released, releaseInstant + interval - 1, interval).status).toBe('idle');
+
+      const started = advanceTimer(released, releaseInstant + interval, interval);
+      expect(started.status).toBe('running');
+      expect(started.startInstant).toBe(releaseInstant);
+    });
+
+    it('treats a press-and-hold at the hold threshold as a no-op while Idle', () => {
+      const pressed = pressTimer(idleTimer(), 2_000, interval);
+      const held = releaseTimer(pressed, 2_000 + interval, interval);
+
+      expect(held.status).toBe('idle');
+      expect(held.pendingClickInstant).toBeNull();
+      expect(elapsedMs(held, 20_000)).toBe(0);
+      expect(advanceTimer(held, 20_000, interval).status).toBe('idle');
+    });
+
+    it('leaves the Running Timer and Elapsed unchanged on a press-and-hold', () => {
+      const running = runningTimerAt(1_000);
+      const pressed = pressTimer(running, 5_000, interval);
+      const held = releaseTimer(pressed, 5_000 + interval * 3, interval);
+
+      expect(held.status).toBe('running');
+      expect(held.startInstant).toBe(1_000);
+      expect(held.pendingClickInstant).toBeNull();
+      expect(elapsedMs(held, 5_000 + interval * 3)).toBe(4_000 + interval * 3);
+      expect(advanceTimer(held, 6_000 + interval * 3, interval)).toEqual(held);
+    });
+
+    it('performs Reset on a Running double-click made of two short presses', () => {
+      const running = runningTimerAt(1_000);
+      const firstPress = pressTimer(running, 5_000, interval);
+      const firstRelease = releaseTimer(firstPress, 5_010, interval);
+      const secondPress = pressTimer(firstRelease, 5_090, interval);
+      const reset = releaseTimer(secondPress, 5_100, interval);
+
+      expect(reset).toEqual(idleTimer());
+    });
+
+    it('ignores an Idle double-click made of two short presses', () => {
+      const firstPress = pressTimer(idleTimer(), 5_000, interval);
+      const firstRelease = releaseTimer(firstPress, 5_010, interval);
+      const secondPress = pressTimer(firstRelease, 5_090, interval);
+      const secondRelease = releaseTimer(secondPress, 5_100, interval);
+
+      expect(secondRelease).toEqual(idleTimer());
+      expect(advanceTimer(secondRelease, 30_000, interval).status).toBe('idle');
+    });
+
+    it('performs a fresh click after a press-and-hold while Idle', () => {
+      const held = releaseTimer(
+        pressTimer(idleTimer(), 2_000, interval),
+        2_000 + interval,
+        interval,
+      );
+      const pressed = pressTimer(held, 4_000, interval);
+      const released = releaseTimer(pressed, 4_000 + interval - 1, interval);
+      const started = advanceTimer(released, 4_000 + 2 * interval - 1, interval);
+
+      expect(started.status).toBe('running');
+      expect(started.startInstant).toBe(4_000 + interval - 1);
+    });
+  },
+);

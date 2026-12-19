@@ -1,4 +1,11 @@
-import { advanceTimer, clickTimer, elapsedMs, formatElapsed, idleTimer } from '../shared/timer.js';
+import {
+  advanceTimer,
+  elapsedMs,
+  formatElapsed,
+  idleTimer,
+  pressTimer,
+  releaseTimer,
+} from '../shared/timer.js';
 import type { Timer, TimerStatus } from '../shared/timer.js';
 
 const ACCENT_PATTERN = /^#[0-9a-f]{6}$/i;
@@ -52,6 +59,14 @@ function schedule(): void {
   clearScheduledWork();
   const now = Date.now();
 
+  if (timer.pendingClickInstant !== null) {
+    const delay = Math.max(0, timer.pendingClickInstant + doubleClickIntervalMs - now);
+    startCheckTimeout = window.setTimeout(() => {
+      startCheckTimeout = undefined;
+      updateFromClock();
+    }, delay);
+  }
+
   if (timer.status === 'running') {
     const elapsed = elapsedMs(timer, now);
     const remainder = elapsed % TICK_INTERVAL_MS;
@@ -60,38 +75,38 @@ function schedule(): void {
       tickTimeout = undefined;
       updateFromClock();
     }, delay);
-    return;
   }
+}
 
-  if (timer.pendingClickInstant !== null) {
-    const delay = Math.max(0, timer.pendingClickInstant + doubleClickIntervalMs - now);
-    startCheckTimeout = window.setTimeout(() => {
-      startCheckTimeout = undefined;
-      updateFromClock();
-    }, delay);
+type TimerGesture = (timer: Timer, instant: number, doubleClickIntervalMs: number) => Timer;
+
+function handleTimerEvent(gesture: TimerGesture): void {
+  const now = Date.now();
+  const previousStatus = timer.status;
+  timer = gesture(timer, now, doubleClickIntervalMs);
+  if (timer.status !== previousStatus) {
+    notifyStatus(timer.status);
   }
+  render(now);
+  schedule();
 }
 
 function updateFromClock(): void {
-  const now = Date.now();
-  const previousStatus = timer.status;
-  timer = advanceTimer(timer, now, doubleClickIntervalMs);
-  if (timer.status !== previousStatus) {
-    notifyStatus(timer.status);
-  }
-  render(now);
-  schedule();
+  handleTimerEvent(advanceTimer);
 }
 
-widget.addEventListener('click', () => {
-  const now = Date.now();
-  const previousStatus = timer.status;
-  timer = clickTimer(timer, now, doubleClickIntervalMs);
-  if (timer.status !== previousStatus) {
-    notifyStatus(timer.status);
+widget.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) {
+    return;
   }
-  render(now);
-  schedule();
+  handleTimerEvent(pressTimer);
+});
+
+widget.addEventListener('pointerup', (event) => {
+  if (event.button !== 0) {
+    return;
+  }
+  handleTimerEvent(releaseTimer);
 });
 
 async function initialise(): Promise<void> {
