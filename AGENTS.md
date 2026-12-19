@@ -13,6 +13,7 @@ The parent context is kept deliberately small. The parent routes, decides, and i
 
 ## Git flow
 
+- Before creating a branch or worktree for a ticket, run the pre-flight acceptance check against the integration branch (see `docs/agents/issue-tracker.md`). If every acceptance criterion is already satisfied, close the ticket with commands/evidence and skip the branch and merger; treat a verified no-op as completed, not blocked.
 - Never commit to or push `main` directly; local hooks block it. Work on a feature branch and open a pull request.
 - Never merge a pull request or enable auto-merge unless the user explicitly tells you to merge it. Opening the PR ends the task: report its URL and stop. This applies however small the change.
 - Merge only when the user asks for that specific merge.
