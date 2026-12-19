@@ -3,8 +3,10 @@
   "compilerOptions": {
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": [],
+    "module": "ES2022",
+    "moduleResolution": "Bundler",
     "rootDir": "src",
-    "outDir": "dist",
+    "outDir": "dist/renderer",
     "noEmit": false,
     "sourceMap": true
   },

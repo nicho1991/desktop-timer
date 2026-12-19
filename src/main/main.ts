@@ -4,25 +4,43 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
-import { DEFAULT_ACCENT_COLOR, parseAccentColor } from './accent-color';
-import { defaultWindowBounds, idleWindowSize, isPointOnIdleWidget } from './widget-geometry';
+import { parseAccentColor } from './accent-color';
+import { parseDoubleClickInterval } from './double-click-interval';
+import {
+  capsuleWindowSize,
+  defaultWindowBounds,
+  idleWindowSize,
+  isPointOnCapsuleWidget,
+  isPointOnIdleWidget,
+  resizeAroundAnchor,
+} from './widget-geometry';
+import type { TimerStatus } from '../shared/timer';
 
 const APP_NAME = 'Desktop Timer';
 const ACCENT_REQUEST_CHANNEL = 'accent-color:get';
+const DOUBLE_CLICK_INTERVAL_CHANNEL = 'double-click-interval:get';
 const RENDERER_READY_CHANNEL = 'renderer:ready';
+const TIMER_STATUS_CHANNEL = 'timer:status';
 const MOUSE_TRACKING_INTERVAL_MS = 25;
 
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('ozone-platform', 'x11');
 }
 
-function readAccentColor(): string {
+function readKdeGlobals(): string {
   try {
-    const kdeGlobals = readFileSync(path.join(homedir(), '.config', 'kdeglobals'), 'utf8');
-    return parseAccentColor(kdeGlobals);
+    return readFileSync(path.join(homedir(), '.config', 'kdeglobals'), 'utf8');
   } catch {
-    return DEFAULT_ACCENT_COLOR;
+    return '';
   }
+}
+
+function readAccentColor(): string {
+  return parseAccentColor(readKdeGlobals());
+}
+
+function readDoubleClickInterval(): number {
+  return parseDoubleClickInterval(readKdeGlobals());
 }
 
 function createMainWindow(): BrowserWindow {
@@ -73,6 +91,7 @@ function createMainWindow(): BrowserWindow {
   let readyToShow = false;
   let rendererReady = false;
   let shown = false;
+  let timerStatus: TimerStatus = 'idle';
 
   const showWhenReady = (): void => {
     if (shown || !readyToShow || !rendererReady) {
@@ -89,11 +108,27 @@ function createMainWindow(): BrowserWindow {
     }
   };
 
+  const onTimerStatus = (event: IpcMainEvent, status: unknown): void => {
+    if (event.sender !== window.webContents) {
+      return;
+    }
+    if (status !== 'idle' && status !== 'running') {
+      return;
+    }
+    if (status === timerStatus) {
+      return;
+    }
+    timerStatus = status;
+    const size = status === 'running' ? capsuleWindowSize() : idleWindowSize();
+    window.setBounds(resizeAroundAnchor(window.getBounds(), size));
+  };
+
   window.once('ready-to-show', () => {
     readyToShow = true;
     showWhenReady();
   });
   ipcMain.on(RENDERER_READY_CHANNEL, onRendererReady);
+  ipcMain.on(TIMER_STATUS_CHANNEL, onTimerStatus);
 
   // The transparent margin is click-through; only the visible Idle Circle receives
   // pointer input.
@@ -104,7 +139,12 @@ function createMainWindow(): BrowserWindow {
       return;
     }
     const cursorPoint = screen.getCursorScreenPoint();
-    const shouldIgnore = !isPointOnIdleWidget(window.getBounds(), cursorPoint);
+    const bounds = window.getBounds();
+    const isOnWidget =
+      timerStatus === 'running'
+        ? isPointOnCapsuleWidget(bounds, cursorPoint)
+        : isPointOnIdleWidget(bounds, cursorPoint);
+    const shouldIgnore = !isOnWidget;
     if (shouldIgnore === ignoreMouseEvents) {
       return;
     }
@@ -116,6 +156,7 @@ function createMainWindow(): BrowserWindow {
   window.on('closed', () => {
     clearInterval(mouseTrackingTimer);
     ipcMain.removeListener(RENDERER_READY_CHANNEL, onRendererReady);
+    ipcMain.removeListener(TIMER_STATUS_CHANNEL, onTimerStatus);
   });
 
   window.loadFile(path.join(__dirname, '..', 'renderer', 'index.html')).catch((error: unknown) => {
@@ -143,7 +184,9 @@ if (!hasSingleInstanceLock) {
     Menu.setApplicationMenu(null);
 
     const accentColor = readAccentColor();
+    const doubleClickIntervalMs = readDoubleClickInterval();
     ipcMain.handle(ACCENT_REQUEST_CHANNEL, () => accentColor);
+    ipcMain.handle(DOUBLE_CLICK_INTERVAL_CHANNEL, () => doubleClickIntervalMs);
     mainWindow = createMainWindow();
   });
 

@@ -51,6 +51,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 10px;
   width: 56px;
   height: 56px;
   margin: 0;
@@ -69,7 +70,11 @@ body {
     transform 0.16s ease;
 }
 
-.widget:hover {
+.widget[data-state='running'] {
+  width: 152px;
+}
+
+.widget[data-state='idle']:hover {
   transform: scale(1.03);
 }
 
@@ -86,12 +91,63 @@ body {
   fill: var(--accent);
 }
 
+.widget[data-state='running'] .start-icon {
+  display: none;
+}
+
+.running-indicator {
+  display: none;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.widget[data-state='running'] .running-indicator {
+  display: block;
+  animation: running-pulse 1.8s ease-in-out infinite;
+}
+
+.elapsed {
+  display: none;
+  flex: none;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.widget[data-state='running'] .elapsed {
+  display: block;
+}
+
+@keyframes running-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(0.82);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .widget {
     transition: none;
   }
 
-  .widget:hover {
+  .widget[data-state='idle']:hover {
+    transform: none;
+  }
+
+  .widget[data-state='running'] .running-indicator {
+    animation: none;
+    opacity: 1;
     transform: none;
   }
 }

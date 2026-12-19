@@ -108,20 +108,23 @@ function connectToPage(webSocketDebuggerUrl) {
     }
   });
 
+  async function send(method, params) {
+    await opened;
+    const id = nextId;
+    nextId += 1;
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+      socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
   return {
+    send,
     async evaluate(expression) {
-      await opened;
-      const id = nextId;
-      nextId += 1;
-      const result = await new Promise((resolve, reject) => {
-        pending.set(id, { resolve, reject });
-        socket.send(
-          JSON.stringify({
-            id,
-            method: 'Runtime.evaluate',
-            params: { expression, returnByValue: true, awaitPromise: true },
-          }),
-        );
+      const result = await send('Runtime.evaluate', {
+        expression,
+        returnByValue: true,
+        awaitPromise: true,
       });
       if (result.exceptionDetails !== undefined) {
         throw new Error(`Renderer evaluation failed: ${result.exceptionDetails.text}`);
@@ -143,6 +146,12 @@ const SNAPSHOT_EXPRESSION = `(() => {
   const icon = widget.querySelector('.start-icon');
   const iconStyle = icon ? getComputedStyle(icon) : null;
   const iconRect = icon ? icon.getBoundingClientRect() : null;
+  const indicator = widget.querySelector('.running-indicator');
+  const indicatorStyle = indicator ? getComputedStyle(indicator) : null;
+  const indicatorRect = indicator ? indicator.getBoundingClientRect() : null;
+  const elapsedElement = widget.querySelector('#elapsed');
+  const elapsedStyle = elapsedElement ? getComputedStyle(elapsedElement) : null;
+  const elapsedRect = elapsedElement ? elapsedElement.getBoundingClientRect() : null;
   const cspMeta = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
   return {
     title: document.title,
@@ -168,14 +177,34 @@ const SNAPSHOT_EXPRESSION = `(() => {
       borderTopStyle: style.borderTopStyle,
       boxShadow: style.boxShadow,
       pointerEvents: style.pointerEvents,
+      transitionDuration: style.transitionDuration,
+      transitionTimingFunction: style.transitionTimingFunction,
     },
     bodyPointerEvents: getComputedStyle(document.body).pointerEvents,
     accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),
     icon: icon && iconStyle && iconRect ? {
+      display: iconStyle.display,
       width: iconRect.width,
       height: iconRect.height,
       fill: iconStyle.fill,
       path: icon.querySelector('path')?.getAttribute('d') ?? null,
+    } : null,
+    indicator: indicator && indicatorStyle && indicatorRect ? {
+      display: indicatorStyle.display,
+      width: Number.parseFloat(indicatorStyle.width),
+      height: Number.parseFloat(indicatorStyle.height),
+      backgroundColor: indicatorStyle.backgroundColor,
+      animationName: indicatorStyle.animationName,
+      animationDuration: indicatorStyle.animationDuration,
+    } : null,
+    elapsed: elapsedElement && elapsedStyle && elapsedRect ? {
+      text: elapsedElement.textContent ?? '',
+      display: elapsedStyle.display,
+      width: elapsedRect.width,
+      height: elapsedRect.height,
+      fontSize: elapsedStyle.fontSize,
+      fontWeight: elapsedStyle.fontWeight,
+      fontVariantNumeric: elapsedStyle.fontVariantNumeric,
     } : null,
     dark: window.matchMedia('(prefers-color-scheme: dark)').matches,
     hasWindowRequire: typeof window.require,
@@ -185,25 +214,66 @@ const SNAPSHOT_EXPRESSION = `(() => {
   };
 })()`;
 
-async function waitForIdleSnapshot(cdp, child, getLog, timeoutMs) {
+async function waitForSnapshot(cdp, child, getLog, description, timeoutMs, accept) {
   const deadline = Date.now() + timeoutMs;
+  let lastSnapshot = null;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) {
       throw new Error(
-        `The application exited before the Idle Widget was ready (code ${String(child.exitCode)}): ${getLog()}`,
+        `The application exited before ${description} (code ${String(child.exitCode)}): ${getLog()}`,
       );
     }
     try {
       const snapshot = await cdp.evaluate(SNAPSHOT_EXPRESSION);
       if (snapshot !== null && snapshot !== undefined) {
-        return snapshot;
+        lastSnapshot = snapshot;
+        if (accept(snapshot)) {
+          return snapshot;
+        }
       }
     } catch {
       // The page target may not be ready for evaluation yet.
     }
-    await delay(100);
+    await delay(50);
   }
-  throw new Error('The Idle Widget did not become ready in the renderer');
+  throw new Error(
+    `The Widget did not reach ${description} in time; last snapshot: ${JSON.stringify(lastSnapshot)}`,
+  );
+}
+
+async function clickAt(cdp, x, y) {
+  await cdp.send('Input.dispatchMouseEvent', {
+    type: 'mouseMoved',
+    x,
+    y,
+    button: 'none',
+    clickCount: 0,
+  });
+  await cdp.send('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x,
+    y,
+    button: 'left',
+    clickCount: 1,
+  });
+  await cdp.send('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x,
+    y,
+    button: 'left',
+    clickCount: 1,
+  });
+}
+
+function parseElapsedSeconds(text) {
+  const match = /^(\d+):(\d{2}):(\d{2})$/.exec(text);
+  if (match === null) {
+    return null;
+  }
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const seconds = Number(match[3]);
+  return hours * 3600 + minutes * 60 + seconds;
 }
 
 function hexToRgb(hexColor) {
@@ -291,7 +361,14 @@ try {
 
   const pageTarget = await waitForPageTarget(port, firstChild, getLog, 30000);
   cdp = connectToPage(pageTarget.webSocketDebuggerUrl);
-  const snapshot = await waitForIdleSnapshot(cdp, firstChild, getLog, 10000);
+  const snapshot = await waitForSnapshot(
+    cdp,
+    firstChild,
+    getLog,
+    'the Idle Widget',
+    10000,
+    (candidate) => candidate.state === 'idle',
+  );
 
   assert.equal(snapshot.title, 'Desktop Timer');
   assert.equal(snapshot.state, 'idle');
@@ -327,18 +404,145 @@ try {
     snapshot.dark ? 'rgb(42, 46, 50)' : 'rgb(252, 252, 252)',
   );
   assert.match(snapshot.accent, /^#[0-9a-f]{6}$/);
-  assert.deepEqual(snapshot.icon, {
-    width: 18,
-    height: 18,
-    fill: hexToRgb(snapshot.accent),
-    path: 'M8 5v14l11-7z',
-  });
+  assert.notEqual(snapshot.icon.display, 'none');
+  assert.equal(snapshot.icon.width, 18);
+  assert.equal(snapshot.icon.height, 18);
+  assert.equal(snapshot.icon.fill, hexToRgb(snapshot.accent));
+  assert.equal(snapshot.icon.path, 'M8 5v14l11-7z');
+  assert.equal(snapshot.indicator.display, 'none');
+  assert.equal(snapshot.elapsed.display, 'none');
   assert.equal(snapshot.hasWindowRequire, 'undefined');
   assert.equal(snapshot.hasWindowProcess, 'undefined');
-  assert.deepEqual(snapshot.bridgeKeys, ['getAccentColor', 'notifyReady']);
+  assert.deepEqual(snapshot.bridgeKeys, [
+    'getAccentColor',
+    'getDoubleClickInterval',
+    'notifyReady',
+    'setTimerStatus',
+  ]);
   assert.ok(snapshot.csp !== null && snapshot.csp.includes("default-src 'none'"));
   assert.ok(snapshot.csp.includes("script-src 'self'"));
   assert.ok(snapshot.csp.includes("style-src 'self'"));
+
+  // A single click while Idle performs Start once the double-click interval has elapsed.
+  await clickAt(cdp, snapshot.widget.centreX, snapshot.widget.centreY);
+  const running = await waitForSnapshot(
+    cdp,
+    firstChild,
+    getLog,
+    'the Running Capsule',
+    5000,
+    (candidate) =>
+      candidate.state === 'running' &&
+      Math.abs(candidate.innerWidth - 232) <= 4 &&
+      Math.abs(candidate.widget.width - 152) <= 0.1,
+  );
+
+  assert.equal(running.text, running.elapsed.text);
+  assert.match(running.text, /^\d+:\d{2}:\d{2}$/);
+  assert.ok(
+    Math.abs(running.innerWidth - 232) <= 4,
+    `Expected a ~232px wide window while Running, got ${running.innerWidth}`,
+  );
+  assert.ok(
+    Math.abs(running.innerHeight - 136) <= 4,
+    `Expected a ~136px tall window while Running, got ${running.innerHeight}`,
+  );
+  assert.ok(
+    Math.abs(running.widget.width - 152) <= 0.5,
+    `Expected the ~152px wide Capsule, got ${running.widget.width}`,
+  );
+  assert.equal(running.widget.height, 56);
+  assert.equal(running.widget.borderRadius, '28px');
+  assert.ok(
+    Math.abs(running.widget.centreX - running.innerWidth / 2) <= 1,
+    'The Running Capsule should be centred horizontally in the window',
+  );
+  assert.ok(
+    Math.abs(running.widget.centreY - running.innerHeight / 2) <= 1,
+    'The Running Capsule should be centred vertically in the window',
+  );
+  const idleAnchorX = snapshot.screenX + snapshot.widget.centreX;
+  const idleAnchorY = snapshot.screenY + snapshot.widget.centreY;
+  const runningAnchorX = running.screenX + running.widget.centreX;
+  const runningAnchorY = running.screenY + running.widget.centreY;
+  assert.ok(
+    Math.abs(runningAnchorX - idleAnchorX) <= 1,
+    `The Anchor should stay fixed horizontally (${String(idleAnchorX)} -> ${String(runningAnchorX)})`,
+  );
+  assert.ok(
+    Math.abs(runningAnchorY - idleAnchorY) <= 1,
+    `The Anchor should stay fixed vertically (${String(idleAnchorY)} -> ${String(runningAnchorY)})`,
+  );
+  for (const property of ['backgroundColor', 'borderTopWidth', 'borderTopStyle', 'boxShadow']) {
+    assert.equal(
+      running.widget[property],
+      snapshot.widget[property],
+      `Surface, border, and shadow should stay identical while Running (${property})`,
+    );
+  }
+  assert.ok(
+    running.widget.transitionDuration.includes('0.24s'),
+    `Expected a 0.24s expansion, got ${running.widget.transitionDuration}`,
+  );
+  assert.ok(
+    running.widget.transitionTimingFunction.includes('cubic-bezier(0.2, 0.8, 0.2, 1)'),
+    `Expected the calm expansion curve, got ${running.widget.transitionTimingFunction}`,
+  );
+  assert.equal(running.icon.display, 'none');
+  assert.equal(running.indicator.display, 'block');
+  assert.equal(running.indicator.width, 8);
+  assert.equal(running.indicator.height, 8);
+  assert.equal(running.indicator.backgroundColor, hexToRgb(snapshot.accent));
+  assert.equal(running.indicator.animationName, 'running-pulse');
+  assert.equal(running.indicator.animationDuration, '1.8s');
+  assert.equal(running.elapsed.display, 'block');
+  assert.equal(running.elapsed.fontSize, '16px');
+  assert.equal(running.elapsed.fontWeight, '600');
+  assert.equal(running.elapsed.fontVariantNumeric, 'tabular-nums');
+  const initialSeconds = parseElapsedSeconds(running.elapsed.text);
+  assert.ok(initialSeconds !== null, `Expected H:MM:SS Elapsed, got ${running.elapsed.text}`);
+
+  // Elapsed advances by wall-clock time.
+  const ticked = await waitForSnapshot(
+    cdp,
+    firstChild,
+    getLog,
+    'a ticked Elapsed',
+    3000,
+    (candidate) => {
+      const seconds = parseElapsedSeconds(candidate.elapsed.text);
+      return seconds !== null && seconds > initialSeconds;
+    },
+  );
+  const tickedSeconds = parseElapsedSeconds(ticked.elapsed.text);
+  assert.ok(tickedSeconds !== null && tickedSeconds > initialSeconds);
+
+  // A single click while Running does nothing.
+  await clickAt(cdp, running.widget.centreX, running.widget.centreY);
+  await delay(600);
+  const afterRunningClick = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(afterRunningClick.state, 'running');
+  const afterClickSeconds = parseElapsedSeconds(afterRunningClick.elapsed.text);
+  assert.ok(
+    afterClickSeconds !== null && afterClickSeconds >= tickedSeconds,
+    `A single click while Running should not reset or alter Elapsed (${ticked.elapsed.text} -> ${afterRunningClick.elapsed.text})`,
+  );
+  assert.ok(Math.abs(afterRunningClick.widget.width - 152) <= 0.5);
+
+  // The reduced-motion preference suppresses the expansion and pulse animations.
+  await cdp.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+  });
+  await delay(100);
+  const reducedMotion = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(reducedMotion.indicator.animationName, 'none');
+  assert.ok(
+    reducedMotion.widget.transitionDuration
+      .split(',')
+      .every((value) => Number.parseFloat(value) === 0),
+    `Expected no expansion transition under reduced motion, got ${reducedMotion.widget.transitionDuration}`,
+  );
+  await cdp.send('Emulation.setEmulatedMedia', { features: [] });
 
   const pids = listElectronMainPids(userDataDir);
   assert.equal(pids.length, 1, `Expected one Electron process, found ${pids.length}`);
@@ -378,7 +582,7 @@ try {
   );
 
   console.log(
-    `Smoke check passed: the Idle Widget appeared (${snapshot.dark ? 'dark' : 'light'} Surface, Accent ${snapshot.accent}, ${String(snapshot.innerWidth)}x${String(snapshot.innerHeight)} window), runs on XWayland, and a second launch created no second Widget.`,
+    `Smoke check passed: the Idle Widget appeared (${snapshot.dark ? 'dark' : 'light'} Surface, Accent ${snapshot.accent}, ${String(snapshot.innerWidth)}x${String(snapshot.innerHeight)} window), a single click entered Running with a ${String(running.widget.width)}x${String(running.widget.height)} Capsule at ${running.elapsed.text} Elapsed, runs on XWayland, and a second launch created no second Widget.`,
   );
 } catch (error) {
   console.error('Smoke check failed:', error instanceof Error ? error.message : error);
