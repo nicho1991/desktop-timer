@@ -48,12 +48,7 @@ function windowOptions(bounds: Rectangle): BrowserWindowConstructorOptions {
     maximizable: false,
     fullscreenable: false,
     hasShadow: false,
-    // Electron 40's skipTaskbar is darwin/win32 only and KWin's X11
-    // fullscreen layer covers a normal window, so on Linux a managed window
-    // cannot meet the spec's taskbar, all-desktop, and fullscreen visibility
-    // requirements. A non-focusable Linux window stops interacting with the
-    // WM: it is unmanaged, so it stays above fullscreen windows, appears on
-    // every desktop, and never enters the taskbar or window switcher.
+    // Electron 40's skipTaskbar is darwin/win32 only; on Linux KWin leaves a non-focusable window unmanaged, above fullscreen and off the taskbar.
     focusable: false,
     show: false,
     webPreferences: {
@@ -84,7 +79,6 @@ function configureWindow(browserWindow: BrowserWindow): void {
   });
 }
 
-/** Creates the visual Widget window together with its click-forwarding input window. */
 export function createWidgetWindow(rememberedPosition: Point | null): WidgetWindows {
   const displays: Displays = {
     primary: toDisplay(screen.getPrimaryDisplay()),

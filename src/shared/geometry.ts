@@ -15,7 +15,6 @@ export interface WidgetMove {
   readonly dy: number;
 }
 
-/** The centre of a rectangle: the Anchor of a Widget whose window it bounds. */
 export function anchorOfBounds(bounds: Rectangle): Point {
   return {
     x: bounds.x + bounds.width / 2,
@@ -23,7 +22,6 @@ export function anchorOfBounds(bounds: Rectangle): Point {
   };
 }
 
-/** Reads two named finite numbers from an untrusted object, or nothing. */
 export function readFiniteNumbers<Key extends string>(
   value: unknown,
   keys: readonly Key[],
@@ -45,7 +43,6 @@ export function readFiniteNumbers<Key extends string>(
   return numbers;
 }
 
-/** Reads a Position from an untrusted value, or nothing when it is not one. */
 export function parsePoint(value: unknown): Point | null {
   const coordinates = readFiniteNumbers(value, ['x', 'y']);
   if (coordinates === null) {
@@ -55,7 +52,6 @@ export function parsePoint(value: unknown): Point | null {
   return { x: coordinates.x, y: coordinates.y };
 }
 
-/** Reads a Widget move from an untrusted value, rounded to whole pixels. */
 export function parseWidgetMove(value: unknown): WidgetMove | null {
   const delta = readFiniteNumbers(value, ['dx', 'dy']);
   if (delta === null) {

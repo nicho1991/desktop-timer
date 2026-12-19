@@ -1,6 +1,6 @@
 # Desktop Timer
 
-Desktop Timer is a small always-on-top desktop **Widget** for KDE Plasma that shows how long you have been sitting at the computer in one stretch. It is deliberately quiet: no sounds, no notifications, no accounts, and no network activity. It stays above other windows and on every virtual desktop, including over fullscreen applications, so you can check **Elapsed** out of the corner of your eye and notice when it is time to take a break. While it runs it also keeps a small icon in the KDE system tray so you can quit it at any time.
+Desktop Timer is a small always-on-top desktop **Widget** for KDE Plasma that shows how long you have been sitting at the computer in one stretch. It is deliberately quiet: no sounds, no notifications, no accounts, and no network activity. It stays above other windows and on every virtual desktop, including over fullscreen applications, so you can check **Elapsed** out of the corner of your eye and notice when it is time to take a break. While it runs it also keeps a small **Tray** icon in the KDE system tray so you can **Quit** at any time.
 
 ## Behaviour and gestures
 
@@ -14,16 +14,16 @@ The **Timer** has two states, **Idle** and **Running**.
 - The **Widget** grows and shrinks around its fixed **Anchor**, follows the system light and dark colour scheme and the KDE **Accent**, and tones down its expansion and pulse animations when reduced motion is requested in system settings.
 - Launching the **Widget** again while it is already running does not open a second one.
 - Every launch leaves the **Timer** **Idle** with **Elapsed** at zero. The **Timer**'s state and **Elapsed** are never saved between launches.
-- The **Widget** adds no autostart entry, so it appears only when you launch it. While it runs, a **Desktop Timer** icon sits in the KDE system tray; its menu has **Quit**.
+- The **Widget** adds no autostart entry, so it appears only when you launch it. While it runs, the **Tray** sits in the KDE system tray; its menu has **Quit**.
 
 ## Quit
 
 There are two ways to take the running **Widget** down:
 
 - Right-click the **Widget** and choose **Quit** from its menu.
-- Choose **Quit** from the **Desktop Timer** system tray icon.
+- Choose **Quit** from the **Tray** menu in the KDE system tray.
 
-Either way the **Widget** closes, the tray icon disappears, and the process exits cleanly. The next launch starts **Idle** at zero **Elapsed** in the remembered **Position**.
+Either way the **Widget** and **Tray** disappear and the process exits cleanly. The next launch starts **Idle** at zero **Elapsed** in the remembered **Position**. The **Tray** and the right-click **Quit** menu are deliberate controls that override the original issue #2 no-tray / no-extra-chrome requirement; see [ADR-0002](docs/adr/0002-two-window-input-shield-and-tray.md).
 
 ## Requirements
 
@@ -50,7 +50,7 @@ You can also run the **Widget** directly from the checkout without installing th
 
 ## Uninstall
 
-If **Desktop Timer** is running, quit it first: right-click the **Widget** and choose **Quit**, or use **Quit** in the system tray icon menu. Then run `npm run uninstall-desktop` from the checkout. This removes the KDE application launcher entry and the installed application icon, refreshes the KDE menu cache when the KDE tools are available, and leaves other launcher entries and icons untouched. It is safe to run when **Desktop Timer** is not installed. Since nothing is added to autostart, there is nothing else to remove.
+If **Desktop Timer** is running, quit it first: right-click the **Widget** and choose **Quit**, or use **Quit** in the **Tray** menu. Then run `npm run uninstall-desktop` from the checkout. This removes the KDE application launcher entry and the installed application icon, refreshes the KDE menu cache when the KDE tools are available, and leaves other launcher entries and icons untouched. It is safe to run when **Desktop Timer** is not installed. Since nothing is added to autostart, there is nothing else to remove.
 
 ## Where your Position is stored
 
@@ -68,6 +68,10 @@ On a Wayland session the **Widget** runs through XWayland. This keeps always-on-
 
 ## Development
 
+CI runs `npm ci`, `npm run check`, and `npm run build` on every pull request and push to `main` through GitHub Actions (`.github/workflows/ci.yml`). CI has no X11 display or KDE Plasma session, so it cannot prove real-display behaviour such as always-on-top, tray icon registration, accent colours, or X11 input. Running `npm run smoke` locally against a real X11/KDE session remains the UI gate for UI changes.
+
+Live-display GUI checks take over the user's desktop and require explicit handoff. Before running anything that moves or clicks the real pointer, types, launches helper apps or extra windows, steals focus, or takes screenshots — including `DISPLAY=:0 npm run smoke` and XTest input through `scripts/x11-input.py` — an agent must ask the user for permission, state the commands and actions, and wait for an explicit go-ahead. Until then, stay with headless checks such as `npm run check` and `npm run build`.
+
 Use `npm run check` to run the full local check: type checking, linting, formatting check, and unit tests. Each step is also available on its own:
 
 - `npm run typecheck` — type-check the main process, renderer, and tests.
@@ -77,10 +81,16 @@ Use `npm run check` to run the full local check: type checking, linting, formatt
 - `npm run test` — run the unit tests with Vitest.
 - `npm run build` — compile the application and copy static renderer assets.
 - `npm start` — build and run the **Widget**.
-- `npm run smoke` — run the GUI smoke check against the current X display. It needs `python3` with `libX11` and `libXtst`, because it clicks and drags the running **Widget** with real X11 input through `scripts/x11-input.py`, and it needs `gdbus` to check the tray icon registration.
+- `npm run smoke` — run the GUI smoke check against the current X display, for example `DISPLAY=:0 npm run smoke`. **Requires explicit handoff / permission:** it drives real X11 input through `scripts/x11-input.py` (XTest) on the live desktop, moving and clicking the real pointer and opening **Widget** and test windows, so run it only after the user explicitly hands over the desktop. It needs `DISPLAY`, `npm`, `xprop`, `gdbus`, `python3` with `libX11` and `libXtst` (for real X11 input through `scripts/x11-input.py`), the local Electron binary, and a Plasma session with `org.kde.StatusNotifierWatcher` available on the session bus. Missing prerequisites fail loudly with the exact missing item instead of skipping checks, and the run ends with an explicit ran/skipped summary. The check activates tray Quit through the StatusNotifierItem `dbusmenu` interface rather than clicking the rendered tray popup. Because both **Widget** windows are unmanaged, a raised override-redirect window could still cover the **Widget**; the smoke check covers a raised normal window and lists this as a known limitation rather than a silent skip.
 - `npm run check` — typecheck, lint, format check, and tests in one command.
 - `npm run install-desktop` — install the KDE application launcher entry and application icon for this checkout.
 - `npm run uninstall-desktop` — remove the KDE application launcher entry and application icon.
+
+## Architecture and documentation
+
+- [GLOSSARY.md](GLOSSARY.md) defines the domain vocabulary used in code, tests, and docs, including **Tray**, **Quit**, **Visual window**, and **Input window**.
+- [docs/adr/0001-electron-and-typescript.md](docs/adr/0001-electron-and-typescript.md) records the Electron and TypeScript stack choice.
+- [docs/adr/0002-two-window-input-shield-and-tray.md](docs/adr/0002-two-window-input-shield-and-tray.md) records the two-window input shield and the **Tray**/**Quit** override. Its override of the original issue #2 no-tray requirement is intentional and must not be revived.
 
 ## License
 
