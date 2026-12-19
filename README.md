@@ -68,6 +68,8 @@ On a Wayland session the **Widget** runs through XWayland. This keeps always-on-
 
 ## Development
 
+CI runs `npm ci`, `npm run check`, and `npm run build` on every pull request and push to `main` through GitHub Actions (`.github/workflows/ci.yml`). CI has no X11 display or KDE Plasma session, so it cannot prove real-display behaviour such as always-on-top, tray icon registration, accent colours, or X11 input. Running `npm run smoke` locally against a real X11/KDE session remains the UI gate for UI changes.
+
 Use `npm run check` to run the full local check: type checking, linting, formatting check, and unit tests. Each step is also available on its own:
 
 - `npm run typecheck` — type-check the main process, renderer, and tests.
