@@ -265,6 +265,45 @@ async function clickAt(cdp, x, y) {
   });
 }
 
+async function pressAt(cdp, x, y) {
+  await cdp.send('Input.dispatchMouseEvent', {
+    type: 'mouseMoved',
+    x,
+    y,
+    button: 'none',
+    clickCount: 0,
+  });
+  await cdp.send('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x,
+    y,
+    button: 'left',
+    buttons: 1,
+    clickCount: 1,
+  });
+}
+
+async function movePointerTo(cdp, x, y) {
+  await cdp.send('Input.dispatchMouseEvent', {
+    type: 'mouseMoved',
+    x,
+    y,
+    button: 'left',
+    buttons: 1,
+    clickCount: 0,
+  });
+}
+
+async function releaseAt(cdp, x, y) {
+  await cdp.send('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x,
+    y,
+    button: 'left',
+    clickCount: 1,
+  });
+}
+
 function parseElapsedSeconds(text) {
   const match = /^(\d+):(\d{2}):(\d{2})$/.exec(text);
   if (match === null) {
@@ -416,15 +455,51 @@ try {
   assert.deepEqual(snapshot.bridgeKeys, [
     'getAccentColor',
     'getDoubleClickInterval',
+    'moveWidgetBy',
     'notifyReady',
+    'setDragging',
     'setTimerStatus',
   ]);
   assert.ok(snapshot.csp !== null && snapshot.csp.includes("default-src 'none'"));
   assert.ok(snapshot.csp.includes("script-src 'self'"));
   assert.ok(snapshot.csp.includes("style-src 'self'"));
 
+  // Press-and-hold-and-drag moves the Widget while Idle without performing Start.
+  const idleBeforeDrag = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  await pressAt(cdp, idleBeforeDrag.widget.centreX, idleBeforeDrag.widget.centreY);
+  await delay(500);
+  await movePointerTo(cdp, idleBeforeDrag.widget.centreX + 40, idleBeforeDrag.widget.centreY + 30);
+  await delay(150);
+  const draggedIdle = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  const idleMovedX = draggedIdle.screenX - idleBeforeDrag.screenX;
+  const idleMovedY = draggedIdle.screenY - idleBeforeDrag.screenY;
+  assert.ok(
+    Math.abs(idleMovedX - 40) <= 8 && Math.abs(idleMovedY - 30) <= 8,
+    `Dragging while Idle should move the Widget by (40, 30), moved (${String(idleMovedX)}, ${String(idleMovedY)})`,
+  );
+  assert.equal(draggedIdle.state, 'idle');
+  assert.equal(draggedIdle.widget.borderRadius, '28px');
+  assert.ok(
+    Math.abs(draggedIdle.widget.width - 56) <= 3,
+    `The Widget should keep its Circle form while dragged in Idle, got ${String(draggedIdle.widget.width)}`,
+  );
+  await releaseAt(cdp, idleBeforeDrag.widget.centreX + 40, idleBeforeDrag.widget.centreY + 30);
+  await delay(600);
+  const afterIdleDrag = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(afterIdleDrag.state, 'idle', 'Dragging while Idle should never perform Start');
+  assert.equal(afterIdleDrag.elapsed.text, '');
+
+  // Pressing and holding without moving does nothing while Idle.
+  await pressAt(cdp, afterIdleDrag.widget.centreX, afterIdleDrag.widget.centreY);
+  await delay(500);
+  await releaseAt(cdp, afterIdleDrag.widget.centreX, afterIdleDrag.widget.centreY);
+  await delay(600);
+  const afterIdleHold = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(afterIdleHold.state, 'idle', 'A Hold should never perform Start');
+  assert.equal(afterIdleHold.elapsed.text, '');
+
   // A single click while Idle performs Start once the double-click interval has elapsed.
-  await clickAt(cdp, snapshot.widget.centreX, snapshot.widget.centreY);
+  await clickAt(cdp, afterIdleHold.widget.centreX, afterIdleHold.widget.centreY);
   const running = await waitForSnapshot(
     cdp,
     firstChild,
@@ -461,8 +536,8 @@ try {
     Math.abs(running.widget.centreY - running.innerHeight / 2) <= 1,
     'The Running Capsule should be centred vertically in the window',
   );
-  const idleAnchorX = snapshot.screenX + snapshot.widget.centreX;
-  const idleAnchorY = snapshot.screenY + snapshot.widget.centreY;
+  const idleAnchorX = afterIdleHold.screenX + afterIdleHold.widget.centreX;
+  const idleAnchorY = afterIdleHold.screenY + afterIdleHold.widget.centreY;
   const runningAnchorX = running.screenX + running.widget.centreX;
   const runningAnchorY = running.screenY + running.widget.centreY;
   assert.ok(
@@ -528,6 +603,48 @@ try {
     `A single click while Running should not reset or alter Elapsed (${ticked.elapsed.text} -> ${afterRunningClick.elapsed.text})`,
   );
   assert.ok(Math.abs(afterRunningClick.widget.width - 152) <= 0.5);
+
+  // Press-and-hold-and-drag moves the Widget while Running and keeps it Running.
+  const runningBeforeDrag = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  const runningDragX = runningBeforeDrag.widget.centreX - 30;
+  const runningDragY = runningBeforeDrag.widget.centreY + 20;
+  await pressAt(cdp, runningBeforeDrag.widget.centreX, runningBeforeDrag.widget.centreY);
+  await delay(500);
+  await movePointerTo(cdp, runningDragX, runningDragY);
+  await delay(150);
+  const draggedRunning = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  const runningMovedX = draggedRunning.screenX - runningBeforeDrag.screenX;
+  const runningMovedY = draggedRunning.screenY - runningBeforeDrag.screenY;
+  assert.ok(
+    Math.abs(runningMovedX + 30) <= 8 && Math.abs(runningMovedY - 20) <= 8,
+    `Dragging while Running should move the Widget by (-30, 20), moved (${String(runningMovedX)}, ${String(runningMovedY)})`,
+  );
+  assert.equal(draggedRunning.state, 'running');
+  assert.ok(Math.abs(draggedRunning.widget.width - 152) <= 0.5);
+  const draggedRunningSeconds = parseElapsedSeconds(draggedRunning.elapsed.text);
+  assert.ok(
+    draggedRunningSeconds !== null && draggedRunningSeconds >= afterClickSeconds,
+    `Dragging while Running should not alter Elapsed (${afterRunningClick.elapsed.text} -> ${draggedRunning.elapsed.text})`,
+  );
+  await releaseAt(cdp, runningDragX, runningDragY);
+  await delay(300);
+  const afterRunningDrag = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(afterRunningDrag.state, 'running', 'Dragging while Running should never Reset');
+  const afterRunningDragSeconds = parseElapsedSeconds(afterRunningDrag.elapsed.text);
+  assert.ok(
+    afterRunningDragSeconds !== null && afterRunningDragSeconds >= draggedRunningSeconds,
+    'Elapsed should stay live after a Drag while Running',
+  );
+
+  // Pressing and holding without moving does nothing while Running.
+  await pressAt(cdp, afterRunningDrag.widget.centreX, afterRunningDrag.widget.centreY);
+  await delay(500);
+  await releaseAt(cdp, afterRunningDrag.widget.centreX, afterRunningDrag.widget.centreY);
+  await delay(300);
+  const afterRunningHold = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(afterRunningHold.state, 'running', 'A Hold should never Reset');
+  assert.equal(afterRunningHold.screenX, afterRunningDrag.screenX);
+  assert.equal(afterRunningHold.screenY, afterRunningDrag.screenY);
 
   // The reduced-motion preference suppresses the expansion and pulse animations.
   await cdp.send('Emulation.setEmulatedMedia', {

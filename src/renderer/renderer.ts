@@ -1,5 +1,15 @@
-import { advanceTimer, clickTimer, elapsedMs, formatElapsed, idleTimer } from '../shared/timer.js';
-import type { Timer, TimerStatus } from '../shared/timer.js';
+import {
+  advanceTimer,
+  cancelPress,
+  dragWidget,
+  elapsedMs,
+  formatElapsed,
+  idleTimer,
+  pressWidget,
+  releaseWidget,
+  widgetState,
+} from '../shared/timer.js';
+import type { TimerStatus, WidgetPoint, WidgetState } from '../shared/timer.js';
 
 const ACCENT_PATTERN = /^#[0-9a-f]{6}$/i;
 const DEFAULT_DOUBLE_CLICK_INTERVAL_MS = 400;
@@ -15,10 +25,11 @@ if (widgetElement === null || elapsedLookup === null) {
 const widget: HTMLButtonElement = widgetElement;
 const elapsedElement: HTMLElement = elapsedLookup;
 
-let timer: Timer = idleTimer();
+let state: WidgetState = widgetState(idleTimer());
 let doubleClickIntervalMs = DEFAULT_DOUBLE_CLICK_INTERVAL_MS;
 let startCheckTimeout: number | undefined;
 let tickTimeout: number | undefined;
+let pressedPointerId: number | null = null;
 
 function applyAccentColor(accentColor: string): void {
   if (ACCENT_PATTERN.test(accentColor)) {
@@ -31,10 +42,10 @@ function notifyStatus(status: TimerStatus): void {
 }
 
 function render(now: number): void {
-  widget.dataset['state'] = timer.status;
-  widget.setAttribute('aria-label', timer.status === 'running' ? 'Running' : 'Start');
+  widget.dataset['state'] = state.timer.status;
+  widget.setAttribute('aria-label', state.timer.status === 'running' ? 'Running' : 'Start');
   elapsedElement.textContent =
-    timer.status === 'running' ? formatElapsed(elapsedMs(timer, now)) : '';
+    state.timer.status === 'running' ? formatElapsed(elapsedMs(state.timer, now)) : '';
 }
 
 function clearScheduledWork(): void {
@@ -52,8 +63,8 @@ function schedule(): void {
   clearScheduledWork();
   const now = Date.now();
 
-  if (timer.status === 'running') {
-    const elapsed = elapsedMs(timer, now);
+  if (state.timer.status === 'running') {
+    const elapsed = elapsedMs(state.timer, now);
     const remainder = elapsed % TICK_INTERVAL_MS;
     const delay = remainder === 0 ? TICK_INTERVAL_MS : TICK_INTERVAL_MS - remainder;
     tickTimeout = window.setTimeout(() => {
@@ -63,8 +74,8 @@ function schedule(): void {
     return;
   }
 
-  if (timer.pendingClickInstant !== null) {
-    const delay = Math.max(0, timer.pendingClickInstant + doubleClickIntervalMs - now);
+  if (state.timer.pendingClickInstant !== null) {
+    const delay = Math.max(0, state.timer.pendingClickInstant + doubleClickIntervalMs - now);
     startCheckTimeout = window.setTimeout(() => {
       startCheckTimeout = undefined;
       updateFromClock();
@@ -72,26 +83,85 @@ function schedule(): void {
   }
 }
 
-function updateFromClock(): void {
-  const now = Date.now();
-  const previousStatus = timer.status;
-  timer = advanceTimer(timer, now, doubleClickIntervalMs);
-  if (timer.status !== previousStatus) {
-    notifyStatus(timer.status);
+function commit(next: WidgetState, now: number): void {
+  const previousStatus = state.timer.status;
+  state = next;
+  if (state.timer.status !== previousStatus) {
+    notifyStatus(state.timer.status);
   }
   render(now);
   schedule();
 }
 
-widget.addEventListener('click', () => {
+function updateFromClock(): void {
   const now = Date.now();
-  const previousStatus = timer.status;
-  timer = clickTimer(timer, now, doubleClickIntervalMs);
-  if (timer.status !== previousStatus) {
-    notifyStatus(timer.status);
+  commit(
+    {
+      timer: advanceTimer(state.timer, now, doubleClickIntervalMs),
+      press: state.press,
+    },
+    now,
+  );
+}
+
+function pointerPoint(event: PointerEvent): WidgetPoint {
+  return { x: event.screenX, y: event.screenY };
+}
+
+// Dragging is driven by pointer events plus the bridge rather than a CSS
+// app-region drag, so presses still reach the gesture logic.
+widget.addEventListener('pointerdown', (event: PointerEvent) => {
+  if (event.button !== 0 || state.press !== null) {
+    return;
   }
-  render(now);
-  schedule();
+  pressedPointerId = event.pointerId;
+  try {
+    widget.setPointerCapture(event.pointerId);
+  } catch {
+    // The window-level listeners still see pointer events without capture.
+  }
+  state = pressWidget(state, Date.now(), pointerPoint(event));
+});
+
+window.addEventListener('pointermove', (event: PointerEvent) => {
+  const press = state.press;
+  if (pressedPointerId !== event.pointerId || press === null) {
+    return;
+  }
+  const dragged = dragWidget(state, Date.now(), pointerPoint(event), doubleClickIntervalMs);
+  state = dragged.state;
+
+  if (dragged.state.press?.isDragging === true && !press.isDragging) {
+    window.desktopTimer.setDragging(true);
+  }
+  if (dragged.move !== null) {
+    window.desktopTimer.moveWidgetBy(dragged.move);
+  }
+});
+
+function endPress(event: PointerEvent, isCancelled: boolean): void {
+  if (pressedPointerId !== event.pointerId || state.press === null) {
+    return;
+  }
+  const wasDragging = state.press.isDragging;
+  pressedPointerId = null;
+  const now = Date.now();
+  const next = isCancelled
+    ? cancelPress(state)
+    : releaseWidget(state, now, doubleClickIntervalMs).state;
+
+  if (wasDragging) {
+    window.desktopTimer.setDragging(false);
+  }
+  commit(next, now);
+}
+
+window.addEventListener('pointerup', (event: PointerEvent) => {
+  endPress(event, false);
+});
+
+window.addEventListener('pointercancel', (event: PointerEvent) => {
+  endPress(event, true);
 });
 
 async function initialise(): Promise<void> {
