@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Desktop Timer</title>
+    <link rel="stylesheet" href="./renderer.css" />
+  </head>
+  <body>
+    <button id="widget" class="widget" type="button" data-state="idle" aria-label="Start">
+      <svg class="start-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M8 5v14l11-7z"></path>
+      </svg>
+    </button>
+    <script src="./renderer.js" defer></script>
+  </body>
+</html>

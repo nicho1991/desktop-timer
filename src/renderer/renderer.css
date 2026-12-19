@@ -1,0 +1,97 @@
+:root {
+  color-scheme: light dark;
+  --accent: #3daee9;
+  --surface: #fcfcfc;
+  --text: #232629;
+  --border: rgba(0, 0, 0, 0.1);
+  --shadow: 0 10px 28px rgba(20, 30, 40, 0.22), 0 2px 6px rgba(20, 30, 40, 0.12);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #2a2e32;
+    --text: #fcfcfc;
+    --border: rgba(255, 255, 255, 0.12);
+    --shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  display: grid;
+  place-items: center;
+  font-family:
+    'Noto Sans',
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  color: var(--text);
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+}
+
+.widget {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 28px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  overflow: hidden;
+  appearance: none;
+  cursor: pointer;
+  transition:
+    width 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-radius 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 0.16s ease;
+}
+
+.widget:hover {
+  transform: scale(1.03);
+}
+
+.widget:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.start-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  fill: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget {
+    transition: none;
+  }
+
+  .widget:hover {
+    transform: none;
+  }
+}
