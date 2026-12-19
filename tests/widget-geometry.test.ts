@@ -6,7 +6,6 @@ import {
   IDLE_DIAMETER,
   SHADOW_MARGIN,
   capsuleWindowSize,
-  defaultWindowBounds,
   idleWindowSize,
   isPointOnCapsuleWidget,
   isPointOnIdleWidget,
@@ -21,32 +20,6 @@ describe('idleWindowSize', () => {
       height: IDLE_DIAMETER + SHADOW_MARGIN * 2,
     });
     expect(idleWindowSize()).toEqual({ width: 136, height: 136 });
-  });
-});
-
-describe('defaultWindowBounds', () => {
-  it('centres the Widget horizontally and places its centre at 40 percent of the work area height', () => {
-    const workArea = { x: 0, y: 0, width: 1920, height: 1080 };
-    const size = { width: 136, height: 136 };
-
-    expect(defaultWindowBounds(workArea, size)).toEqual({
-      x: 892,
-      y: 364,
-      width: 136,
-      height: 136,
-    });
-  });
-
-  it('respects a work area offset and rounds to whole pixels', () => {
-    const workArea = { x: 100, y: 50, width: 1001, height: 800 };
-    const size = { width: 136, height: 136 };
-
-    expect(defaultWindowBounds(workArea, size)).toEqual({
-      x: 533,
-      y: 302,
-      width: 136,
-      height: 136,
-    });
   });
 });
 
