@@ -12,10 +12,12 @@
   </head>
   <body>
     <button id="widget" class="widget" type="button" data-state="idle" aria-label="Start">
+      <span class="running-indicator" aria-hidden="true"></span>
+      <span id="elapsed" class="elapsed"></span>
       <svg class="start-icon" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M8 5v14l11-7z"></path>
       </svg>
     </button>
-    <script src="./renderer.js" defer></script>
+    <script type="module" src="./renderer/renderer.js"></script>
   </body>
 </html>
