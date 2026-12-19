@@ -11,6 +11,12 @@ The parent context is kept deliberately small. The parent routes, decides, and i
 - **Write self-contained briefs.** Children start cold: goal, cwd, constraints, acceptance criteria, validation, and desired output.
 - **Ask for concise outputs.** Conclusions and file paths, not dumps.
 
+## Git flow
+
+- Never commit to or push `main` directly; local hooks block it. Work on a feature branch and open a pull request.
+- Never merge a pull request or enable auto-merge unless the user explicitly tells you to merge it. Opening the PR ends the task: report its URL and stop. This applies however small the change.
+- Merge only when the user asks for that specific merge.
+
 ## Domain and decisions
 
 Read `GLOSSARY.md` before naming domain concepts and `docs/adr/` before changing architecture or stack.
