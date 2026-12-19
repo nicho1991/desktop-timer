@@ -1,19 +1,171 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { accessSync, constants, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { OZONE_PLATFORM_SWITCH, rootDir } from './project.mjs';
+import {
+  findMenuItemIdByLabel,
+  formatPrerequisiteFailure,
+  formatSmokeSummary,
+  parseStatusNotifierItems,
+  parseStatusNotifierMenuPath,
+} from './smoke-support.mjs';
 
 const require = createRequire(import.meta.url);
-const electronPath = require('electron');
-const display = process.env.DISPLAY ?? ':0';
+const display = process.env.DISPLAY ?? '';
+
+function resolveElectronPath() {
+  try {
+    const binary = require('electron');
+    return typeof binary === 'string' && binary !== '' && existsSync(binary) ? binary : null;
+  } catch {
+    return null;
+  }
+}
+
+const electronPath = resolveElectronPath();
 const env = { ...process.env, DISPLAY: display };
 
+const KNOWN_LIMITATIONS = [
+  'The Plasma tray popup UI is not rendered or clicked; tray Quit is activated directly through the StatusNotifierItem dbusmenu interface.',
+  'Both Widget windows are unmanaged, so a raised override-redirect/unmanaged X11 window can still cover the Widget; only a raised window-manager-managed window is covered here.',
+];
+
 const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+function executableOnPath(name) {
+  const pathValue = process.env.PATH ?? '';
+  for (const directory of pathValue.split(path.delimiter)) {
+    if (directory === '') {
+      continue;
+    }
+    const candidate = path.join(directory, name);
+    try {
+      accessSync(candidate, constants.X_OK);
+      return candidate;
+    } catch {
+      // Keep searching PATH.
+    }
+  }
+  return null;
+}
+
+function checkPrerequisites() {
+  const problems = [];
+  if (display.trim() === '') {
+    problems.push('DISPLAY is not set (run with e.g. DISPLAY=:0 npm run smoke)');
+  }
+
+  const tools = {};
+  for (const tool of ['python3', 'xprop', 'gdbus', 'npm']) {
+    const toolPath = executableOnPath(tool);
+    tools[tool] = toolPath;
+    if (toolPath === null) {
+      problems.push(`${tool} is not on PATH`);
+    }
+  }
+
+  if (electronPath === null) {
+    problems.push('the local Electron binary is unavailable; run npm install');
+  }
+
+  let pythonReady = false;
+  if (tools.python3 !== null) {
+    const libs = spawnSync(
+      tools.python3,
+      ['-c', "import ctypes; ctypes.CDLL('libX11.so.6'); ctypes.CDLL('libXtst.so.6')"],
+      { encoding: 'utf8', env },
+    );
+    if (libs.status !== 0) {
+      problems.push(
+        `python3 cannot load libX11.so.6 and libXtst.so.6 (${(libs.stderr || libs.stdout || libs.error?.message || '').trim() || `exit ${String(libs.status)}`})`,
+      );
+    } else {
+      pythonReady = true;
+    }
+  }
+
+  if (pythonReady && display.trim() !== '') {
+    const openedDisplay = spawnSync(
+      tools.python3,
+      [
+        '-c',
+        "import ctypes, sys; X = ctypes.CDLL('libX11.so.6'); X.XOpenDisplay.restype = ctypes.c_void_p; X.XOpenDisplay.argtypes = [ctypes.c_char_p]; sys.exit(0 if X.XOpenDisplay(sys.argv[1].encode()) else 1)",
+        display,
+      ],
+      { encoding: 'utf8', env },
+    );
+    if (openedDisplay.status !== 0) {
+      problems.push(
+        `X display ${JSON.stringify(display)} cannot be opened (check DISPLAY and the X11/XWayland session)`,
+      );
+    }
+  }
+
+  if (tools.xprop !== null && display.trim() !== '') {
+    const rootList = spawnSync(tools.xprop, ['-root', '_NET_CLIENT_LIST'], {
+      encoding: 'utf8',
+      env,
+    });
+    if (
+      rootList.error !== undefined ||
+      rootList.status !== 0 ||
+      rootList.stdout.includes('no such atom') ||
+      rootList.stdout.includes('not found')
+    ) {
+      const detail = (rootList.error?.message ?? rootList.stderr ?? rootList.stdout ?? '').trim();
+      problems.push(
+        `xprop cannot read _NET_CLIENT_LIST from DISPLAY ${JSON.stringify(display)} (${detail || `exit ${String(rootList.status)}`})`,
+      );
+    }
+  }
+
+  if (tools.gdbus !== null) {
+    const watcher = spawnSync(
+      tools.gdbus,
+      [
+        'call',
+        '--session',
+        '--dest',
+        'org.kde.StatusNotifierWatcher',
+        '--object-path',
+        '/StatusNotifierWatcher',
+        '--method',
+        'org.freedesktop.DBus.Properties.Get',
+        'org.kde.StatusNotifierWatcher',
+        'RegisteredStatusNotifierItems',
+      ],
+      { encoding: 'utf8', env },
+    );
+    if (watcher.error !== undefined || watcher.status !== 0) {
+      const detail = (watcher.error?.message ?? watcher.stderr ?? watcher.stdout ?? '').trim();
+      problems.push(
+        `org.kde.StatusNotifierWatcher is not available on the session bus (${detail || `gdbus exit ${String(watcher.status)}`})`,
+      );
+    }
+  }
+
+  if (problems.length > 0) {
+    throw new Error(formatPrerequisiteFailure(problems));
+  }
+}
+
+function gdbusCall(args) {
+  const result = spawnSync('gdbus', ['call', '--session', ...args], { encoding: 'utf8', env });
+  if (result.error !== undefined) {
+    throw new Error(`gdbus could not run: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    throw new Error(
+      `gdbus ${args.join(' ')} failed (exit ${String(result.status)}): ${(result.stderr || result.stdout).trim()}`,
+    );
+  }
+  return result.stdout.trim();
+}
 
 function getFreePort() {
   return new Promise((resolve, reject) => {
@@ -148,6 +300,32 @@ function startX11Helper() {
   const lines = [];
   const waiters = [];
   let buffer = '';
+  let stderr = '';
+  let failure = null;
+
+  const fail = (error) => {
+    if (failure !== null) {
+      return;
+    }
+    failure = error;
+    while (waiters.length > 0) {
+      waiters.shift().reject(error);
+    }
+  };
+
+  child.once('error', (error) => {
+    fail(new Error(`The X11 helper could not start: ${error.message}`));
+  });
+  child.once('exit', (code, signal) => {
+    fail(
+      new Error(
+        `The X11 helper exited unexpectedly (code ${String(code)}, signal ${String(signal)}): ${stderr.trim().slice(-1000)}`,
+      ),
+    );
+  });
+  child.stdin.on('error', (error) => {
+    fail(new Error(`The X11 helper input failed: ${error.message}`));
+  });
   child.stdout.on('data', (chunk) => {
     buffer += chunk.toString();
     let index = buffer.indexOf('\n');
@@ -158,22 +336,27 @@ function startX11Helper() {
       if (waiter === undefined) {
         lines.push(line);
       } else {
-        waiter(line);
+        waiter.resolve(line);
       }
       index = buffer.indexOf('\n');
     }
   });
   child.stderr.on('data', (chunk) => {
-    appLog += chunk.toString();
+    const text = chunk.toString();
+    stderr += text;
+    appLog += text;
   });
 
   async function send(command) {
+    if (failure !== null) {
+      throw failure;
+    }
     child.stdin.write(`${command}\n`);
     const line =
       lines.length > 0
         ? lines.shift()
-        : await new Promise((resolve) => {
-            waiters.push(resolve);
+        : await new Promise((resolve, reject) => {
+            waiters.push({ resolve, reject });
           });
     if (line !== 'ok' && !line.startsWith('presses ') && !line.startsWith('normal ')) {
       throw new Error(`The X11 helper rejected "${command}": ${line}`);
@@ -184,51 +367,135 @@ function startX11Helper() {
   return { child, send };
 }
 
-function statusNotifierItems() {
-  const result = spawnSync(
-    'gdbus',
-    [
-      'call',
-      '--session',
-      '--dest',
-      'org.kde.StatusNotifierWatcher',
-      '--object-path',
-      '/StatusNotifierWatcher',
-      '--method',
-      'org.freedesktop.DBus.Properties.Get',
-      'org.kde.StatusNotifierWatcher',
-      'RegisteredStatusNotifierItems',
-    ],
-    { encoding: 'utf8' },
-  );
-  if (result.error !== undefined || result.status !== 0) {
-    return null;
+function statusNotifierTarget(item) {
+  const separator = item.indexOf('/');
+  if (separator <= 0 || separator === item.length - 1) {
+    throw new Error(`Invalid StatusNotifierItem address: ${JSON.stringify(item)}`);
   }
-  const matches = result.stdout.match(
-    /:[0-9.]+\/StatusNotifierItem|org\.freedesktop\.StatusNotifierItem-[^'\]]+/g,
-  );
-  return matches ?? [];
+  return {
+    destination: item.slice(0, separator),
+    objectPath: item.slice(separator),
+  };
+}
+
+function statusNotifierProperty(item, property) {
+  const { destination, objectPath } = statusNotifierTarget(item);
+  return gdbusCall([
+    '--dest',
+    destination,
+    '--object-path',
+    objectPath,
+    '--method',
+    'org.freedesktop.DBus.Properties.Get',
+    'org.kde.StatusNotifierItem',
+    property,
+  ]);
+}
+
+function statusNotifierItems() {
+  const output = gdbusCall([
+    '--dest',
+    'org.kde.StatusNotifierWatcher',
+    '--object-path',
+    '/StatusNotifierWatcher',
+    '--method',
+    'org.freedesktop.DBus.Properties.Get',
+    'org.kde.StatusNotifierWatcher',
+    'RegisteredStatusNotifierItems',
+  ]);
+  return parseStatusNotifierItems(output);
 }
 
 function statusNotifierToolTip(item) {
-  const destination = item.split('/')[0];
-  const result = spawnSync(
-    'gdbus',
-    [
-      'call',
-      '--session',
-      '--dest',
-      destination,
-      '--object-path',
-      '/StatusNotifierItem',
-      '--method',
-      'org.freedesktop.DBus.Properties.Get',
-      'org.kde.StatusNotifierItem',
-      'ToolTip',
-    ],
-    { encoding: 'utf8' },
+  try {
+    return statusNotifierProperty(item, 'ToolTip');
+  } catch {
+    // Another tray item can disappear between listing and querying it.
+    return null;
+  }
+}
+
+function isDesktopTimerTrayItem(item) {
+  return (statusNotifierToolTip(item) ?? '').includes('Desktop Timer');
+}
+
+async function waitForNewDesktopTimerTrayItem(before, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  let lastNewItems = [];
+  while (Date.now() < deadline) {
+    lastNewItems = statusNotifierItems().filter((item) => !before.includes(item));
+    const ourItems = lastNewItems.filter(isDesktopTimerTrayItem);
+    if (ourItems.length === 1) {
+      return ourItems[0];
+    }
+    if (ourItems.length > 1) {
+      throw new Error(
+        `Expected one new Desktop Timer StatusNotifierItem, found ${JSON.stringify(ourItems)}`,
+      );
+    }
+    await delay(200);
+  }
+  throw new Error(
+    `Expected one new Desktop Timer StatusNotifierItem, found ${JSON.stringify(lastNewItems)}`,
   );
-  return result.status === 0 ? result.stdout : null;
+}
+
+async function waitForTrayItemRemoved(item, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (!statusNotifierItems().includes(item)) {
+      return;
+    }
+    await delay(200);
+  }
+  throw new Error(`Expected the Desktop Timer StatusNotifierItem ${item} to disappear after Quit`);
+}
+
+function activateTrayQuit(item) {
+  const { destination } = statusNotifierTarget(item);
+  const menuProperty = statusNotifierProperty(item, 'Menu');
+  const menuPath = parseStatusNotifierMenuPath(menuProperty);
+  if (menuPath === null) {
+    throw new Error(
+      `The Desktop Timer tray item does not expose a dbusmenu Menu object path: ${menuProperty}`,
+    );
+  }
+  gdbusCall([
+    '--dest',
+    destination,
+    '--object-path',
+    menuPath,
+    '--method',
+    'com.canonical.dbusmenu.AboutToShow',
+    '0',
+  ]);
+  const layout = gdbusCall([
+    '--dest',
+    destination,
+    '--object-path',
+    menuPath,
+    '--method',
+    'com.canonical.dbusmenu.GetLayout',
+    '0',
+    '4',
+    "['label','enabled','visible']",
+  ]);
+  const quitId = findMenuItemIdByLabel(layout, 'Quit');
+  if (quitId === null) {
+    throw new Error(`The Desktop Timer tray menu does not contain a Quit item: ${layout}`);
+  }
+  gdbusCall([
+    '--dest',
+    destination,
+    '--object-path',
+    menuPath,
+    '--method',
+    'com.canonical.dbusmenu.Event',
+    String(quitId),
+    'clicked',
+    '<int32 0>',
+    '0',
+  ]);
 }
 
 const SNAPSHOT_EXPRESSION = `(() => {
@@ -450,22 +717,43 @@ async function reapElectronProcesses() {
 
 function managedWindowNames() {
   const result = spawnSync('xprop', ['-root', '_NET_CLIENT_LIST'], { encoding: 'utf8', env });
-  if (result.error !== undefined || result.status !== 0) {
-    return null;
+  if (result.error !== undefined) {
+    throw new Error(`xprop could not run: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    throw new Error(
+      `xprop -root _NET_CLIENT_LIST failed (exit ${String(result.status)}): ${(result.stderr || result.stdout).trim()}`,
+    );
+  }
+  if (result.stdout.includes('no such atom') || result.stdout.includes('not found')) {
+    throw new Error(
+      `xprop could not read _NET_CLIENT_LIST from DISPLAY ${JSON.stringify(display)}: ${result.stdout.trim()}`,
+    );
   }
   const windowIds = result.stdout.match(/0x[0-9a-f]+/g) ?? [];
   const names = [];
   for (const windowId of windowIds) {
     const property = spawnSync('xprop', ['-id', windowId, 'WM_NAME'], { encoding: 'utf8', env });
-    if (property.status === 0) {
-      names.push(property.stdout);
+    if (property.error !== undefined) {
+      throw new Error(`xprop could not query window ${windowId}: ${property.error.message}`);
     }
+    if (property.status !== 0) {
+      throw new Error(
+        `xprop could not query window ${windowId} (exit ${String(property.status)}): ${(property.stderr || property.stdout).trim()}`,
+      );
+    }
+    names.push(property.stdout);
   }
   return names;
 }
 
 const userDataDir = mkdtempSync(path.join(tmpdir(), 'desktop-timer-smoke-'));
 const positionFilePath = path.join(userDataDir, 'position.json');
+const ranChecks = [];
+const skippedChecks = [];
+function ran(check) {
+  ranChecks.push(check);
+}
 let firstChild;
 let secondChild;
 let relaunchedChild;
@@ -475,6 +763,10 @@ let appLog = '';
 let x11;
 
 try {
+  checkPrerequisites();
+  ran(
+    `prerequisites verified (DISPLAY=${display}, python3 with libX11/libXtst, xprop, gdbus, Electron, Plasma StatusNotifierWatcher)`,
+  );
   const trayItemsBefore = statusNotifierItems();
   x11 = startX11Helper();
   await x11.send('move 8 8');
@@ -564,14 +856,14 @@ try {
   assert.ok(snapshot.csp !== null && snapshot.csp.includes("default-src 'none'"));
   assert.ok(snapshot.csp.includes("script-src 'self'"));
   assert.ok(snapshot.csp.includes("style-src 'self'"));
+  ran('Idle Widget geometry, Surface, Accent, bridge surface, and CSP');
 
   const managedNames = managedWindowNames();
-  if (managedNames !== null) {
-    assert.ok(
-      !managedNames.some((name) => name.includes('Desktop Timer')),
-      'The Widget window should not be a window-manager-managed client',
-    );
-  }
+  assert.ok(
+    !managedNames.some((name) => name.includes('Desktop Timer')),
+    'The Widget window should not be a window-manager-managed client',
+  );
+  ran('Widget windows are unmanaged and absent from the window-manager client list');
 
   const doubleClickIntervalMs = await cdp.evaluate('window.desktopTimer.getDoubleClickInterval()');
   assert.ok(
@@ -579,19 +871,8 @@ try {
     'The renderer should read the configured double-click interval',
   );
 
-  if (trayItemsBefore !== null) {
-    const trayItemsAfter = statusNotifierItems() ?? [];
-    const newItems = trayItemsAfter.filter((item) => !trayItemsBefore.includes(item));
-    const ourItems = newItems.filter((item) => {
-      const toolTip = statusNotifierToolTip(item) ?? '';
-      return toolTip.includes('Desktop Timer');
-    });
-    assert.equal(
-      ourItems.length,
-      1,
-      `Expected one new Desktop Timer StatusNotifierItem, found ${JSON.stringify(newItems)}`,
-    );
-  }
+  const trayItem = await waitForNewDesktopTimerTrayItem(trayItemsBefore, 5000);
+  ran('tray icon registered with the Plasma StatusNotifierItem watcher');
 
   const paddingSnapshot = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   await x11.send(
@@ -617,6 +898,7 @@ try {
     'presses 1',
     `A click on the transparent padding should reach the window beneath, got ${beneathPresses}`,
   );
+  ran('transparent padding click-through');
 
   await x11.send('beneath-destroy');
   const normalPosition = await x11.send(
@@ -667,6 +949,7 @@ try {
   assert.equal(resetAfterRealClick.state, 'idle');
   await x11.send('normal-destroy');
   await delay(300);
+  ran('Widget click and double-click Reset over a raised normal window');
 
   const idleBeforeDrag = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   await pressAt(cdp, idleBeforeDrag.widget.centreX, idleBeforeDrag.widget.centreY);
@@ -720,6 +1003,7 @@ try {
   const afterIdlePressHold = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   assert.equal(afterIdlePressHold.state, 'idle', 'A Hold should never perform Start');
   assert.equal(afterIdlePressHold.elapsed.text, '');
+  ran('Idle Drag, quick Drag, Hold, and single-click Start');
 
   await clickAt(cdp, afterIdlePressHold.widget.centreX, afterIdlePressHold.widget.centreY);
   const running = await waitForSnapshot(
@@ -812,6 +1096,7 @@ try {
   );
   const tickedSeconds = parseElapsedSeconds(ticked.elapsed.text);
   assert.ok(tickedSeconds !== null && tickedSeconds > initialSeconds);
+  ran('Running Capsule geometry, fixed Anchor, and wall-clock Elapsed');
 
   await clickAt(cdp, running.widget.centreX, running.widget.centreY);
   await delay(600);
@@ -876,6 +1161,7 @@ try {
   assert.equal(afterRunningHold.state, 'running', 'A Hold should never Reset');
   assert.equal(afterRunningHold.screenX, afterRunningDrag.screenX);
   assert.equal(afterRunningHold.screenY, afterRunningDrag.screenY);
+  ran('Running single click, Hold, and Drag gestures');
 
   await cdp.send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
@@ -890,6 +1176,7 @@ try {
     `Expected no expansion transition under reduced motion, got ${reducedMotion.widget.transitionDuration}`,
   );
   await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+  ran('reduced-motion preference');
 
   const beforeReset = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   await clickAt(cdp, beforeReset.widget.centreX, beforeReset.widget.centreY);
@@ -963,6 +1250,7 @@ try {
     Math.abs(afterIdleHold.widget.width - 56) <= 2,
     `A press-and-hold while Idle should leave the 56px Circle, got ${afterIdleHold.widget.width}`,
   );
+  ran('double-click Reset and Idle double-click/Hold');
 
   await clickAt(cdp, reset.widget.centreX, reset.widget.centreY);
   const restarted = await waitForSnapshot(
@@ -978,6 +1266,7 @@ try {
     restartedSeconds !== null && restartedSeconds <= 2,
     `Expected Elapsed to restart from zero after Reset, got ${restarted.elapsed.text}`,
   );
+  ran('fresh Elapsed after Reset');
 
   const pids = listElectronMainPids(userDataDir);
   assert.equal(pids.length, 1, `Expected one Electron process, found ${pids.length}`);
@@ -987,6 +1276,7 @@ try {
     processCommand.includes(OZONE_PLATFORM_SWITCH),
     'The application should launch pinned to XWayland',
   );
+  ran('XWayland pinning and one Electron process');
 
   secondChild = spawn(
     electronPath,
@@ -1017,6 +1307,7 @@ try {
     1,
     'A second launch should not create another Widget',
   );
+  ran('second launch ignored without a second Widget');
 
   const quitAnchorX = restarted.screenX + restarted.widget.centreX;
   const quitAnchorY = restarted.screenY + restarted.widget.centreY;
@@ -1031,14 +1322,31 @@ try {
       Math.abs(rememberedDocument.y - quitAnchorY) <= 2,
     `The remembered Position should be the dragged Anchor, got (${String(rememberedDocument.x)}, ${String(rememberedDocument.y)}) for (${String(quitAnchorX)}, ${String(quitAnchorY)})`,
   );
+  ran('Position persistence in position.json');
 
   const defaultAnchorX = snapshot.screenX + snapshot.widget.centreX;
   const defaultAnchorY = snapshot.screenY + snapshot.widget.centreY;
-  await stopProcess(firstChild);
+  activateTrayQuit(trayItem);
+  ran('tray menu Quit activated through the StatusNotifierItem dbusmenu');
+  const trayQuitResult = await waitForExit(firstChild, 10000);
   firstChild = undefined;
+  assert.equal(
+    trayQuitResult.code,
+    0,
+    `Choosing Quit from the tray menu should exit cleanly; got code ${String(trayQuitResult.code)}: ${trayQuitResult.log}`,
+  );
+  await delay(300);
+  assert.equal(
+    listElectronMainPids(userDataDir).length,
+    0,
+    'Quitting from the tray menu should leave no Widget process behind',
+  );
+  await waitForTrayItemRemoved(trayItem, 5000);
+  ran('tray menu Quit exited cleanly and removed the tray icon');
   await reapElectronProcesses();
   await delay(300);
 
+  const trayItemsBeforeRelaunch = statusNotifierItems();
   const relaunchPort = await getFreePort();
   let relaunchLog = '';
   relaunchedChild = spawn(
@@ -1091,6 +1399,9 @@ try {
     Math.abs(restored.widget.width - 56) <= 2,
     `The next launch should show the Idle Circle, got ${String(restored.widget.width)}`,
   );
+  ran('launch after tray Quit restored the moved Position and left the Timer Idle');
+  const relaunchedTrayItem = await waitForNewDesktopTimerTrayItem(trayItemsBeforeRelaunch, 5000);
+  ran('tray icon re-registered after relaunch');
 
   await clickAt(relaunchCdp, restored.widget.centreX, restored.widget.centreY, 3);
   await delay(400);
@@ -1106,23 +1417,17 @@ try {
     0,
     `Choosing Quit from the Widget menu should exit cleanly; got code ${String(quitResult.code)}: ${quitResult.log}`,
   );
-  await delay(500);
+  await delay(300);
   assert.equal(
     listElectronMainPids(userDataDir).length,
     0,
     'Quitting should leave no Widget process behind',
   );
-  if (trayItemsBefore !== null) {
-    const trayItemsAfterQuit = statusNotifierItems() ?? [];
-    const ourItems = trayItemsAfterQuit.filter((item) => {
-      const toolTip = statusNotifierToolTip(item) ?? '';
-      return toolTip.includes('Desktop Timer');
-    });
-    assert.equal(ourItems.length, 0, 'Quitting should remove the tray icon');
-  }
+  await waitForTrayItemRemoved(relaunchedTrayItem, 5000);
+  ran('Widget menu Quit exited cleanly and removed the tray icon');
 
   console.log(
-    `Smoke check passed: the Idle Widget appeared (${snapshot.dark ? 'dark' : 'light'} Surface, Accent ${snapshot.accent}, ${String(snapshot.innerWidth)}x${String(snapshot.innerHeight)} window), a single click entered Running with a ${String(running.widget.width)}x${String(running.widget.height)} Capsule at ${running.elapsed.text} Elapsed, a double-click Reset returned it to the Idle Circle with Elapsed at zero, an Idle double-click and press-and-hold did nothing, runs on XWayland, a second launch created no second Widget, the moved Position was remembered in position.json, launching again after quitting while Running came back Idle at zero Elapsed at (${String(restoredAnchorX)}, ${String(restoredAnchorY)}), real XTest clicks started the Capsule and passed padding clicks through to a raised normal window beneath, the tray icon registered with the StatusNotifierItem watcher, and choosing Quit from the Widget menu exited cleanly.`,
+    `Smoke check passed: the Idle Widget appeared (${snapshot.dark ? 'dark' : 'light'} Surface, Accent ${snapshot.accent}, ${String(snapshot.innerWidth)}x${String(snapshot.innerHeight)} window), a single click entered Running with a ${String(running.widget.width)}x${String(running.widget.height)} Capsule at ${running.elapsed.text} Elapsed, a double-click Reset returned it to the Idle Circle with Elapsed at zero, an Idle double-click and press-and-hold did nothing, runs on XWayland, a second launch created no second Widget, the moved Position was remembered in position.json, choosing Quit from the tray menu exited cleanly, launching again after quitting while Running came back Idle at zero Elapsed at (${String(restoredAnchorX)}, ${String(restoredAnchorY)}), real XTest clicks started the Capsule and passed padding clicks through to a raised normal window beneath, the tray icon registered with the StatusNotifierItem watcher, and choosing Quit from the Widget menu exited cleanly.`,
   );
 } catch (error) {
   console.error('Smoke check failed:', error instanceof Error ? error.message : error);
@@ -1131,15 +1436,21 @@ try {
   }
   process.exitCode = 1;
 } finally {
-  relaunchCdp?.close();
-  cdp?.close();
-  await stopProcess(firstChild);
-  await stopProcess(secondChild);
-  await stopProcess(relaunchedChild);
-  await reapElectronProcesses();
-  if (x11 !== undefined) {
-    await x11.send('quit').catch(() => undefined);
-    await stopProcess(x11.child);
+  try {
+    relaunchCdp?.close();
+    cdp?.close();
+    await stopProcess(firstChild);
+    await stopProcess(secondChild);
+    await stopProcess(relaunchedChild);
+    await reapElectronProcesses();
+    if (x11 !== undefined) {
+      await x11.send('quit').catch(() => undefined);
+      await stopProcess(x11.child);
+    }
+  } finally {
+    console.log(
+      `\n${formatSmokeSummary({ ran: ranChecks, skipped: skippedChecks, limitations: KNOWN_LIMITATIONS })}`,
+    );
+    rmSync(userDataDir, { recursive: true, force: true });
   }
-  rmSync(userDataDir, { recursive: true, force: true });
 }

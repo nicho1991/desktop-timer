@@ -79,7 +79,7 @@ Use `npm run check` to run the full local check: type checking, linting, formatt
 - `npm run test` — run the unit tests with Vitest.
 - `npm run build` — compile the application and copy static renderer assets.
 - `npm start` — build and run the **Widget**.
-- `npm run smoke` — run the GUI smoke check against the current X display. It needs `python3` with `libX11` and `libXtst`, because it clicks and drags the running **Widget** with real X11 input through `scripts/x11-input.py`, and it needs `gdbus` to check **Tray** registration.
+- `npm run smoke` — run the GUI smoke check against the current X display, for example `DISPLAY=:0 npm run smoke`. It needs `DISPLAY`, `npm`, `xprop`, `gdbus`, `python3` with `libX11` and `libXtst` (for real X11 input through `scripts/x11-input.py`), the local Electron binary, and a Plasma session with `org.kde.StatusNotifierWatcher` available on the session bus. Missing prerequisites fail loudly with the exact missing item instead of skipping checks, and the run ends with an explicit ran/skipped summary. The check activates tray Quit through the StatusNotifierItem `dbusmenu` interface rather than clicking the rendered tray popup. Because both **Widget** windows are unmanaged, a raised override-redirect window could still cover the **Widget**; the smoke check covers a raised normal window and lists this as a known limitation rather than a silent skip.
 - `npm run check` — typecheck, lint, format check, and tests in one command.
 - `npm run install-desktop` — install the KDE application launcher entry and application icon for this checkout.
 - `npm run uninstall-desktop` — remove the KDE application launcher entry and application icon.
