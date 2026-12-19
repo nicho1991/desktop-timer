@@ -25,9 +25,15 @@ The parent context is kept deliberately small. The parent routes, decides, and i
 
 Read `GLOSSARY.md` before naming domain concepts and `docs/adr/` before changing architecture or stack.
 
+## Live desktop handoff
+
+Never take over the user's live desktop without explicit handoff. Before any live GUI test on the user's display that moves or clicks the pointer, types, launches helper apps or extra windows, steals focus, or takes screenshots, ask the user for permission, state the commands and actions you will run, and wait for an explicit go-ahead. Until then, run only headless work: builds, typecheck, lint, unit tests, and static checks.
+
+`DISPLAY=:0 npm run smoke` drives real X11 input through `scripts/x11-input.py` (XTest): it moves and clicks the real pointer and opens **Widget** and test windows on the live desktop, so it requires explicit handoff. Do not assume `DISPLAY=:0` is yours to use, and do not treat synthetic/CDP-only checks as proof of hit-testing. Isolated-display testing (Xvfb/nested display) is only an optional future spike, out of scope here, and not a current substitute for live verification.
+
 ## UI verification
 
-Window or input changes require real-input evidence before the PR opens: run `npm run smoke` on a real display (for example `DISPLAY=:0 npm run smoke`), not synthetic/CDP input alone, and walk install/launch → click → quit → relaunch, including tray/menu Quit and removal when touched. Put commands/results, a screenshot or GIF for visible UI, and known platform limits in the PR using `.github/PULL_REQUEST_TEMPLATE.md`. Briefs and reviews cover every user journey from the spec, including exit/removal; treat synthetic-only checks as insufficient proof of hit-testing. See `docs/agents/verification.md`.
+Window or input changes require real-input evidence before the PR opens, once the user has explicitly handed over the desktop: run `npm run smoke` on a real display (for example `DISPLAY=:0 npm run smoke`), not synthetic/CDP input alone, and walk install/launch → click → quit → relaunch, including tray/menu Quit and removal when touched. Put commands/results, a screenshot or GIF for visible UI, and known platform limits in the PR using `.github/PULL_REQUEST_TEMPLATE.md`. Briefs and reviews cover every user journey from the spec, including exit/removal, and must restate the ask-first handoff rule; treat synthetic-only checks as insufficient proof of hit-testing. If the user has not handed over the desktop, do not run live checks: ask for handoff and record the missing live verification as a known limit rather than claiming it passed. See `docs/agents/verification.md`.
 
 ## Code comments
 

@@ -16,7 +16,7 @@ Add the exact steps and what the reviewer should see. -->
 
 ## Verification evidence
 
-<!-- Commands and results, not just "tests pass". For window/input changes include the real-input smoke on a real display, e.g.:
+<!-- Commands and results, not just "tests pass". Live-display checks take over the user's desktop and require explicit handoff/permission first; do not run them without the user's go-ahead, and say under Known limits if no handoff was given. After explicit handoff, for window/input changes include the real-input smoke on a real display, e.g.:
 - `npm run check` — passed
 - `DISPLAY=:0 npm run smoke` — passed
 - Real desktop journey: install/launch → click → quit (menu and tray) → relaunch — passed
