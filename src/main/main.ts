@@ -14,13 +14,15 @@ import {
   isPointOnIdleWidget,
   resizeAroundAnchor,
 } from './widget-geometry';
-import type { TimerStatus } from '../shared/timer';
+import type { TimerStatus, WidgetMove } from '../shared/timer';
 
 const APP_NAME = 'Desktop Timer';
 const ACCENT_REQUEST_CHANNEL = 'accent-color:get';
 const DOUBLE_CLICK_INTERVAL_CHANNEL = 'double-click-interval:get';
 const RENDERER_READY_CHANNEL = 'renderer:ready';
 const TIMER_STATUS_CHANNEL = 'timer:status';
+const DRAG_MOVE_CHANNEL = 'widget:drag-move';
+const DRAG_STATE_CHANNEL = 'widget:dragging';
 const MOUSE_TRACKING_INTERVAL_MS = 25;
 
 if (process.platform === 'linux') {
@@ -41,6 +43,24 @@ function readAccentColor(): string {
 
 function readDoubleClickInterval(): number {
   return parseDoubleClickInterval(readKdeGlobals());
+}
+
+function readWidgetMove(value: unknown): WidgetMove | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  if (!('dx' in value) || !('dy' in value)) {
+    return null;
+  }
+  const { dx, dy } = value;
+  if (typeof dx !== 'number' || typeof dy !== 'number') {
+    return null;
+  }
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
+    return null;
+  }
+
+  return { dx: Math.round(dx), dy: Math.round(dy) };
 }
 
 function createMainWindow(): BrowserWindow {
@@ -92,6 +112,19 @@ function createMainWindow(): BrowserWindow {
   let rendererReady = false;
   let shown = false;
   let timerStatus: TimerStatus = 'idle';
+  let draggingWidget = false;
+  let ignoreMouseEvents = true;
+
+  // The transparent margin is click-through; only the visible Widget receives
+  // pointer input.
+  window.setIgnoreMouseEvents(true);
+  const setMousePassthrough = (shouldIgnore: boolean): void => {
+    if (shouldIgnore === ignoreMouseEvents) {
+      return;
+    }
+    ignoreMouseEvents = shouldIgnore;
+    window.setIgnoreMouseEvents(shouldIgnore);
+  };
 
   const showWhenReady = (): void => {
     if (shown || !readyToShow || !rendererReady) {
@@ -123,19 +156,41 @@ function createMainWindow(): BrowserWindow {
     window.setBounds(resizeAroundAnchor(window.getBounds(), size));
   };
 
+  const onDragMove = (event: IpcMainEvent, move: unknown): void => {
+    if (event.sender !== window.webContents) {
+      return;
+    }
+    const delta = readWidgetMove(move);
+    if (delta === null || (delta.dx === 0 && delta.dy === 0)) {
+      return;
+    }
+    const bounds = window.getBounds();
+    window.setBounds({ ...bounds, x: bounds.x + delta.dx, y: bounds.y + delta.dy });
+  };
+
+  const onDragging = (event: IpcMainEvent, isDragging: unknown): void => {
+    if (event.sender !== window.webContents || typeof isDragging !== 'boolean') {
+      return;
+    }
+    draggingWidget = isDragging;
+    if (draggingWidget) {
+      // A dragging Widget follows the pointer, so the cursor can sit outside the
+      // visible shape for a frame; keep receiving pointer events regardless.
+      setMousePassthrough(false);
+    }
+  };
+
   window.once('ready-to-show', () => {
     readyToShow = true;
     showWhenReady();
   });
   ipcMain.on(RENDERER_READY_CHANNEL, onRendererReady);
   ipcMain.on(TIMER_STATUS_CHANNEL, onTimerStatus);
+  ipcMain.on(DRAG_MOVE_CHANNEL, onDragMove);
+  ipcMain.on(DRAG_STATE_CHANNEL, onDragging);
 
-  // The transparent margin is click-through; only the visible Idle Circle receives
-  // pointer input.
-  let ignoreMouseEvents = true;
-  window.setIgnoreMouseEvents(true);
   const updateMousePassthrough = (): void => {
-    if (window.isDestroyed()) {
+    if (window.isDestroyed() || draggingWidget) {
       return;
     }
     const cursorPoint = screen.getCursorScreenPoint();
@@ -144,12 +199,7 @@ function createMainWindow(): BrowserWindow {
       timerStatus === 'running'
         ? isPointOnCapsuleWidget(bounds, cursorPoint)
         : isPointOnIdleWidget(bounds, cursorPoint);
-    const shouldIgnore = !isOnWidget;
-    if (shouldIgnore === ignoreMouseEvents) {
-      return;
-    }
-    ignoreMouseEvents = shouldIgnore;
-    window.setIgnoreMouseEvents(shouldIgnore);
+    setMousePassthrough(!isOnWidget);
   };
   const mouseTrackingTimer = setInterval(updateMousePassthrough, MOUSE_TRACKING_INTERVAL_MS);
 
@@ -157,6 +207,8 @@ function createMainWindow(): BrowserWindow {
     clearInterval(mouseTrackingTimer);
     ipcMain.removeListener(RENDERER_READY_CHANNEL, onRendererReady);
     ipcMain.removeListener(TIMER_STATUS_CHANNEL, onTimerStatus);
+    ipcMain.removeListener(DRAG_MOVE_CHANNEL, onDragMove);
+    ipcMain.removeListener(DRAG_STATE_CHANNEL, onDragging);
   });
 
   window.loadFile(path.join(__dirname, '..', 'renderer', 'index.html')).catch((error: unknown) => {

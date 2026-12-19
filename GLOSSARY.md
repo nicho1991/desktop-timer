@@ -48,6 +48,16 @@ _Avoid_: pill, bar, panel
 The **Widget**'s fixed centre point, which stays put when the **Widget** changes between **Circle** and **Capsule**.
 _Avoid_: pivot, origin, center
 
+### Gesture
+
+**Drag**:
+Moving the **Widget** to a new **Position** by pressing it, holding it, and moving the pointer. A **Drag** never changes the **Timer**.
+_Avoid_: move, reposition, grab, window move
+
+**Hold**:
+Keeping the **Widget** pressed without moving it, which changes nothing in either state.
+_Avoid_: long press, pause
+
 ### Appearance
 
 **Start icon**:
