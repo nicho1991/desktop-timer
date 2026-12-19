@@ -1,0 +1,1178 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import net from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { OZONE_PLATFORM_SWITCH, rootDir } from './project.mjs';
+
+const require = createRequire(import.meta.url);
+const electronPath = require('electron');
+const display = process.env.DISPLAY ?? ':0';
+const env = { ...process.env, DISPLAY: display };
+
+const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      if (address === null || typeof address === 'string') {
+        server.close(() => reject(new Error('Could not allocate a debugging port')));
+        return;
+      }
+      const { port } = address;
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+function listElectronMainPids(userDataDir) {
+  const output = execFileSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8' });
+  const pids = [];
+  for (const line of output.split('\n')) {
+    const match = /^(\d+)\s+(.*)$/.exec(line.trim());
+    if (match === null) {
+      continue;
+    }
+    const [, pid, command] = match;
+    if (
+      command.includes('electron/dist/electron') &&
+      command.includes(`--user-data-dir=${userDataDir}`) &&
+      !command.includes('--type=')
+    ) {
+      pids.push(Number(pid));
+    }
+  }
+  return pids;
+}
+
+async function waitForPageTarget(port, child, getLog, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError;
+
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) {
+      throw new Error(
+        `The application exited before its Widget appeared (code ${String(child.exitCode)}): ${getLog()}`,
+      );
+    }
+    try {
+      const response = await globalThis.fetch(`http://127.0.0.1:${port}/json/list`);
+      if (response.ok) {
+        const targets = await response.json();
+        const page = targets.find(
+          (target) =>
+            target.type === 'page' &&
+            typeof target.webSocketDebuggerUrl === 'string' &&
+            !String(target.url).includes('/input/'),
+        );
+        if (page !== undefined) {
+          return page;
+        }
+      }
+    } catch (error) {
+      lastError = error;
+    }
+    await delay(100);
+  }
+
+  throw new Error(
+    `DevTools page target did not appear: ${lastError instanceof Error ? lastError.message : 'timeout'}`,
+  );
+}
+
+function connectToPage(webSocketDebuggerUrl) {
+  const socket = new globalThis.WebSocket(webSocketDebuggerUrl);
+  const pending = new Map();
+  let nextId = 1;
+
+  const opened = new Promise((resolve, reject) => {
+    socket.addEventListener('open', () => resolve(), { once: true });
+    socket.addEventListener('error', () => reject(new Error('DevTools socket error')), {
+      once: true,
+    });
+  });
+
+  socket.addEventListener('message', (event) => {
+    const message = JSON.parse(String(event.data));
+    if (typeof message.id === 'number' && pending.has(message.id)) {
+      const { resolve, reject } = pending.get(message.id);
+      pending.delete(message.id);
+      if (message.error !== undefined) {
+        reject(new Error(message.error.message));
+      } else {
+        resolve(message.result);
+      }
+    }
+  });
+
+  async function send(method, params) {
+    await opened;
+    const id = nextId;
+    nextId += 1;
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+      socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  return {
+    send,
+    async evaluate(expression) {
+      const result = await send('Runtime.evaluate', {
+        expression,
+        returnByValue: true,
+        awaitPromise: true,
+      });
+      if (result.exceptionDetails !== undefined) {
+        throw new Error(`Renderer evaluation failed: ${result.exceptionDetails.text}`);
+      }
+      return result.result.value;
+    },
+    close() {
+      socket.close();
+    },
+  };
+}
+
+function startX11Helper() {
+  const child = spawn('python3', [path.join(rootDir, 'scripts', 'x11-input.py'), display], {
+    env,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const lines = [];
+  const waiters = [];
+  let buffer = '';
+  child.stdout.on('data', (chunk) => {
+    buffer += chunk.toString();
+    let index = buffer.indexOf('\n');
+    while (index >= 0) {
+      const line = buffer.slice(0, index).trim();
+      buffer = buffer.slice(index + 1);
+      const waiter = waiters.shift();
+      if (waiter === undefined) {
+        lines.push(line);
+      } else {
+        waiter(line);
+      }
+      index = buffer.indexOf('\n');
+    }
+  });
+  child.stderr.on('data', (chunk) => {
+    appLog += chunk.toString();
+  });
+
+  async function send(command) {
+    child.stdin.write(`${command}\n`);
+    const line =
+      lines.length > 0
+        ? lines.shift()
+        : await new Promise((resolve) => {
+            waiters.push(resolve);
+          });
+    if (line !== 'ok' && !line.startsWith('presses ') && !line.startsWith('normal ')) {
+      throw new Error(`The X11 helper rejected "${command}": ${line}`);
+    }
+    return line;
+  }
+
+  return { child, send };
+}
+
+function statusNotifierItems() {
+  const result = spawnSync(
+    'gdbus',
+    [
+      'call',
+      '--session',
+      '--dest',
+      'org.kde.StatusNotifierWatcher',
+      '--object-path',
+      '/StatusNotifierWatcher',
+      '--method',
+      'org.freedesktop.DBus.Properties.Get',
+      'org.kde.StatusNotifierWatcher',
+      'RegisteredStatusNotifierItems',
+    ],
+    { encoding: 'utf8' },
+  );
+  if (result.error !== undefined || result.status !== 0) {
+    return null;
+  }
+  const matches = result.stdout.match(
+    /:[0-9.]+\/StatusNotifierItem|org\.freedesktop\.StatusNotifierItem-[^'\]]+/g,
+  );
+  return matches ?? [];
+}
+
+function statusNotifierToolTip(item) {
+  const destination = item.split('/')[0];
+  const result = spawnSync(
+    'gdbus',
+    [
+      'call',
+      '--session',
+      '--dest',
+      destination,
+      '--object-path',
+      '/StatusNotifierItem',
+      '--method',
+      'org.freedesktop.DBus.Properties.Get',
+      'org.kde.StatusNotifierItem',
+      'ToolTip',
+    ],
+    { encoding: 'utf8' },
+  );
+  return result.status === 0 ? result.stdout : null;
+}
+
+const SNAPSHOT_EXPRESSION = `(() => {
+  const widget = document.querySelector('#widget');
+  if (document.readyState !== 'complete' || !widget || !window.desktopTimer) return null;
+  if (document.documentElement.style.getPropertyValue('--accent') === '') return null;
+  const style = getComputedStyle(widget);
+  const rect = widget.getBoundingClientRect();
+  const icon = widget.querySelector('.start-icon');
+  const iconStyle = icon ? getComputedStyle(icon) : null;
+  const iconRect = icon ? icon.getBoundingClientRect() : null;
+  const indicator = widget.querySelector('.running-indicator');
+  const indicatorStyle = indicator ? getComputedStyle(indicator) : null;
+  const indicatorRect = indicator ? indicator.getBoundingClientRect() : null;
+  const elapsedElement = widget.querySelector('#elapsed');
+  const elapsedStyle = elapsedElement ? getComputedStyle(elapsedElement) : null;
+  const elapsedRect = elapsedElement ? elapsedElement.getBoundingClientRect() : null;
+  const cspMeta = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
+  return {
+    title: document.title,
+    state: widget.dataset.state ?? null,
+    text: (widget.textContent ?? '').trim(),
+    visibilityState: document.visibilityState,
+    hidden: document.hidden,
+    innerWidth: window.innerWidth,
+    innerHeight: window.innerHeight,
+    screenX: window.screenX,
+    screenY: window.screenY,
+    devicePixelRatio: window.devicePixelRatio,
+    widget: {
+      x: rect.x,
+      y: rect.y,
+      width: rect.width,
+      height: rect.height,
+      centreX: rect.x + rect.width / 2,
+      centreY: rect.y + rect.height / 2,
+      borderRadius: style.borderRadius,
+      backgroundColor: style.backgroundColor,
+      borderTopWidth: style.borderTopWidth,
+      borderTopStyle: style.borderTopStyle,
+      boxShadow: style.boxShadow,
+      pointerEvents: style.pointerEvents,
+      transitionDuration: style.transitionDuration,
+      transitionTimingFunction: style.transitionTimingFunction,
+    },
+    bodyPointerEvents: getComputedStyle(document.body).pointerEvents,
+    accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),
+    icon: icon && iconStyle && iconRect ? {
+      display: iconStyle.display,
+      width: iconRect.width,
+      height: iconRect.height,
+      fill: iconStyle.fill,
+      path: icon.querySelector('path')?.getAttribute('d') ?? null,
+    } : null,
+    indicator: indicator && indicatorStyle && indicatorRect ? {
+      display: indicatorStyle.display,
+      width: Number.parseFloat(indicatorStyle.width),
+      height: Number.parseFloat(indicatorStyle.height),
+      backgroundColor: indicatorStyle.backgroundColor,
+      animationName: indicatorStyle.animationName,
+      animationDuration: indicatorStyle.animationDuration,
+    } : null,
+    elapsed: elapsedElement && elapsedStyle && elapsedRect ? {
+      text: elapsedElement.textContent ?? '',
+      display: elapsedStyle.display,
+      width: elapsedRect.width,
+      height: elapsedRect.height,
+      fontSize: elapsedStyle.fontSize,
+      fontWeight: elapsedStyle.fontWeight,
+      fontVariantNumeric: elapsedStyle.fontVariantNumeric,
+    } : null,
+    dark: window.matchMedia('(prefers-color-scheme: dark)').matches,
+    hasWindowRequire: typeof window.require,
+    hasWindowProcess: typeof window.process,
+    bridgeKeys: Object.keys(window.desktopTimer).sort(),
+    csp: cspMeta ? cspMeta.getAttribute('content') : null,
+  };
+})()`;
+
+async function waitForSnapshot(cdp, child, getLog, description, timeoutMs, accept) {
+  const deadline = Date.now() + timeoutMs;
+  let lastSnapshot = null;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) {
+      throw new Error(
+        `The application exited before ${description} (code ${String(child.exitCode)}): ${getLog()}`,
+      );
+    }
+    try {
+      const snapshot = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+      if (snapshot !== null && snapshot !== undefined) {
+        lastSnapshot = snapshot;
+        if (accept(snapshot)) {
+          return snapshot;
+        }
+      }
+    } catch {
+      // The page target may not be ready for evaluation yet.
+    }
+    await delay(50);
+  }
+  throw new Error(
+    `The Widget did not reach ${description} in time; last snapshot: ${JSON.stringify(lastSnapshot)}`,
+  );
+}
+
+async function screenPointOf(cdp, x, y) {
+  const origin = await cdp.evaluate('({ x: window.screenX, y: window.screenY })');
+  return { x: Math.round(origin.x + x), y: Math.round(origin.y + y) };
+}
+
+async function clickAt(cdp, x, y, button = 1) {
+  const point = await screenPointOf(cdp, x, y);
+  await x11.send(`click ${String(point.x)} ${String(point.y)} ${String(button)}`);
+}
+
+async function pressAt(cdp, x, y) {
+  const point = await screenPointOf(cdp, x, y);
+  await x11.send(`move ${String(point.x)} ${String(point.y)}`);
+  await x11.send('press 1');
+}
+
+async function movePointerTo(cdp, x, y) {
+  const point = await screenPointOf(cdp, x, y);
+  await x11.send(`move ${String(point.x)} ${String(point.y)}`);
+}
+
+async function releaseAt() {
+  await x11.send('release 1');
+}
+
+function parseElapsedSeconds(text) {
+  const match = /^(\d+):(\d{2}):(\d{2})$/.exec(text);
+  if (match === null) {
+    return null;
+  }
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const seconds = Number(match[3]);
+  return hours * 3600 + minutes * 60 + seconds;
+}
+
+function hexToRgb(hexColor) {
+  const red = Number.parseInt(hexColor.slice(1, 3), 16);
+  const green = Number.parseInt(hexColor.slice(3, 5), 16);
+  const blue = Number.parseInt(hexColor.slice(5, 7), 16);
+  return `rgb(${red}, ${green}, ${blue})`;
+}
+
+function waitForExit(child, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let log = '';
+    child.stdout?.on('data', (chunk) => {
+      log += chunk.toString();
+    });
+    child.stderr?.on('data', (chunk) => {
+      log += chunk.toString();
+    });
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error('Process did not exit in time'));
+    }, timeoutMs);
+    child.once('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.once('exit', (code, signal) => {
+      clearTimeout(timer);
+      resolve({ code, signal, log });
+    });
+  });
+}
+
+async function stopProcess(child) {
+  if (
+    child === null ||
+    child === undefined ||
+    child.exitCode !== null ||
+    child.signalCode !== null
+  ) {
+    return;
+  }
+  try {
+    process.kill(-child.pid, 'SIGTERM');
+  } catch {
+    child.kill('SIGTERM');
+  }
+  const exited = await Promise.race([
+    new Promise((resolve) => child.once('exit', () => resolve(true))),
+    delay(3000).then(() => false),
+  ]);
+  if (!exited) {
+    try {
+      process.kill(-child.pid, 'SIGKILL');
+    } catch {
+      child.kill('SIGKILL');
+    }
+    await Promise.race([
+      new Promise((resolve) => child.once('exit', () => resolve(true))),
+      delay(2000),
+    ]);
+  }
+}
+
+async function reapElectronProcesses() {
+  const pids = listElectronMainPids(userDataDir);
+  for (const pid of pids) {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // The process is already gone.
+    }
+  }
+  if (pids.length > 0) {
+    await delay(300);
+  }
+  assert.equal(
+    listElectronMainPids(userDataDir).length,
+    0,
+    'No Widget process should be left running after cleanup',
+  );
+}
+
+function managedWindowNames() {
+  const result = spawnSync('xprop', ['-root', '_NET_CLIENT_LIST'], { encoding: 'utf8', env });
+  if (result.error !== undefined || result.status !== 0) {
+    return null;
+  }
+  const windowIds = result.stdout.match(/0x[0-9a-f]+/g) ?? [];
+  const names = [];
+  for (const windowId of windowIds) {
+    const property = spawnSync('xprop', ['-id', windowId, 'WM_NAME'], { encoding: 'utf8', env });
+    if (property.status === 0) {
+      names.push(property.stdout);
+    }
+  }
+  return names;
+}
+
+const userDataDir = mkdtempSync(path.join(tmpdir(), 'desktop-timer-smoke-'));
+const positionFilePath = path.join(userDataDir, 'position.json');
+let firstChild;
+let secondChild;
+let relaunchedChild;
+let cdp;
+let relaunchCdp;
+let appLog = '';
+let x11;
+
+try {
+  const trayItemsBefore = statusNotifierItems();
+  x11 = startX11Helper();
+  await x11.send('move 8 8');
+
+  const port = await getFreePort();
+  firstChild = spawn(
+    'npm',
+    ['start', '--', `--user-data-dir=${userDataDir}`, `--remote-debugging-port=${port}`],
+    { cwd: rootDir, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+  firstChild.stdout.on('data', (chunk) => {
+    appLog += chunk.toString();
+  });
+  firstChild.stderr.on('data', (chunk) => {
+    appLog += chunk.toString();
+  });
+  const getLog = () => appLog.slice(-2000);
+
+  const pageTarget = await waitForPageTarget(port, firstChild, getLog, 30000);
+  cdp = connectToPage(pageTarget.webSocketDebuggerUrl);
+  const snapshot = await waitForSnapshot(
+    cdp,
+    firstChild,
+    getLog,
+    'the Idle Widget',
+    10000,
+    (candidate) => candidate.state === 'idle',
+  );
+
+  assert.equal(snapshot.title, 'Desktop Timer');
+  assert.equal(snapshot.state, 'idle');
+  assert.equal(snapshot.text, '');
+  assert.equal(snapshot.visibilityState, 'visible');
+  assert.equal(snapshot.hidden, false);
+  assert.ok(
+    Math.abs(snapshot.innerWidth - 136) <= 4,
+    `Expected a ~136px wide transparent window, got ${snapshot.innerWidth}`,
+  );
+  assert.ok(
+    Math.abs(snapshot.innerHeight - 136) <= 4,
+    `Expected a ~136px tall transparent window, got ${snapshot.innerHeight}`,
+  );
+  assert.equal(snapshot.widget.width, 56);
+  assert.equal(snapshot.widget.height, 56);
+  assert.ok(
+    Math.abs(snapshot.widget.centreX - snapshot.innerWidth / 2) <= 1,
+    'The Idle Circle should be centred horizontally in the window',
+  );
+  assert.ok(
+    Math.abs(snapshot.widget.centreY - snapshot.innerHeight / 2) <= 1,
+    'The Idle Circle should be centred vertically in the window',
+  );
+  assert.equal(snapshot.widget.borderRadius, '28px');
+  assert.ok(Number.parseFloat(snapshot.widget.borderTopWidth) > 0);
+  assert.equal(snapshot.widget.borderTopStyle, 'solid');
+  assert.notEqual(snapshot.widget.boxShadow, 'none');
+  assert.equal(snapshot.widget.pointerEvents, 'auto');
+  assert.equal(snapshot.bodyPointerEvents, 'none');
+  assert.equal(
+    snapshot.widget.backgroundColor,
+    snapshot.dark ? 'rgb(42, 46, 50)' : 'rgb(252, 252, 252)',
+  );
+  assert.match(snapshot.accent, /^#[0-9a-f]{6}$/);
+  assert.notEqual(snapshot.icon.display, 'none');
+  assert.equal(snapshot.icon.width, 18);
+  assert.equal(snapshot.icon.height, 18);
+  assert.equal(snapshot.icon.fill, hexToRgb(snapshot.accent));
+  assert.equal(snapshot.icon.path, 'M8 5v14l11-7z');
+  assert.equal(snapshot.indicator.display, 'none');
+  assert.equal(snapshot.elapsed.display, 'none');
+  assert.equal(snapshot.hasWindowRequire, 'undefined');
+  assert.equal(snapshot.hasWindowProcess, 'undefined');
+  assert.deepEqual(snapshot.bridgeKeys, [
+    'closeContextMenu',
+    'getAccentColor',
+    'getDoubleClickInterval',
+    'moveWidgetBy',
+    'notifyReady',
+    'onMenuLayout',
+    'onPointerInput',
+    'requestQuit',
+    'sendPointerInput',
+    'setDragging',
+    'setTimerStatus',
+    'showContextMenu',
+  ]);
+  assert.ok(snapshot.csp !== null && snapshot.csp.includes("default-src 'none'"));
+  assert.ok(snapshot.csp.includes("script-src 'self'"));
+  assert.ok(snapshot.csp.includes("style-src 'self'"));
+
+  // The unmanaged Linux window keeps the Widget above fullscreen windows, on
+  // every desktop, and out of the taskbar and window switcher.
+  const managedNames = managedWindowNames();
+  if (managedNames !== null) {
+    assert.ok(
+      !managedNames.some((name) => name.includes('Desktop Timer')),
+      'The Widget window should not be a window-manager-managed client',
+    );
+  }
+
+  const doubleClickIntervalMs = await cdp.evaluate('window.desktopTimer.getDoubleClickInterval()');
+  assert.ok(
+    typeof doubleClickIntervalMs === 'number' && doubleClickIntervalMs > 0,
+    'The renderer should read the configured double-click interval',
+  );
+
+  // The tray icon registers with the Plasma StatusNotifierItem watcher.
+  if (trayItemsBefore !== null) {
+    const trayItemsAfter = statusNotifierItems() ?? [];
+    const newItems = trayItemsAfter.filter((item) => !trayItemsBefore.includes(item));
+    const ourItems = newItems.filter((item) => {
+      const toolTip = statusNotifierToolTip(item) ?? '';
+      return toolTip.includes('Desktop Timer');
+    });
+    assert.equal(
+      ourItems.length,
+      1,
+      `Expected one new Desktop Timer StatusNotifierItem, found ${JSON.stringify(newItems)}`,
+    );
+  }
+
+  // A normal overlapping window raised above the Widget must not steal the
+  // click, and a click on the transparent padding must pass through to the
+  // window beneath instead of performing Start.
+  const paddingSnapshot = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  await x11.send(
+    `beneath ${String(paddingSnapshot.screenX)} ${String(paddingSnapshot.screenY)} ${String(paddingSnapshot.innerWidth)} ${String(paddingSnapshot.innerHeight)}`,
+  );
+  await delay(300);
+  const paddingPoint = {
+    x: paddingSnapshot.screenX + 6,
+    y: paddingSnapshot.screenY + 6,
+  };
+  await x11.send(`click ${String(paddingPoint.x)} ${String(paddingPoint.y)} 1`);
+  await delay(doubleClickIntervalMs + 350);
+  const afterPaddingClick = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(
+    afterPaddingClick.state,
+    'idle',
+    'A click on the transparent padding should not Start',
+  );
+  assert.equal(afterPaddingClick.elapsed.text, '');
+  const beneathPresses = await x11.send('beneath-presses');
+  assert.equal(
+    beneathPresses,
+    'presses 1',
+    `A click on the transparent padding should reach the window beneath, got ${beneathPresses}`,
+  );
+
+  await x11.send('beneath-destroy');
+  const normalPosition = await x11.send(
+    `normal ${String(paddingSnapshot.screenX)} ${String(paddingSnapshot.screenY)} ${String(paddingSnapshot.innerWidth)} ${String(paddingSnapshot.innerHeight)}`,
+  );
+  const [, normalX, normalY] = normalPosition.split(' ').map(Number);
+  const widgetCentre = {
+    x: paddingSnapshot.screenX + paddingSnapshot.widget.centreX,
+    y: paddingSnapshot.screenY + paddingSnapshot.widget.centreY,
+  };
+  assert.ok(
+    widgetCentre.x >= normalX &&
+      widgetCentre.x <= normalX + paddingSnapshot.innerWidth &&
+      widgetCentre.y >= normalY &&
+      widgetCentre.y <= normalY + paddingSnapshot.innerHeight,
+    `Expected the raised normal window at (${String(normalX)}, ${String(normalY)}) to cover the Widget centre (${String(widgetCentre.x)}, ${String(widgetCentre.y)})`,
+  );
+  await delay(300);
+  await clickAt(cdp, afterPaddingClick.widget.centreX, afterPaddingClick.widget.centreY);
+  const clickedOverNormalWindow = await waitForSnapshot(
+    cdp,
+    firstChild,
+    getLog,
+    'the Running Capsule after a real click over a raised normal window',
+    5000,
+    (candidate) => candidate.state === 'running' && Math.abs(candidate.innerWidth - 232) <= 4,
+  );
+  assert.equal(clickedOverNormalWindow.state, 'running');
+  await clickAt(
+    cdp,
+    clickedOverNormalWindow.widget.centreX,
+    clickedOverNormalWindow.widget.centreY,
+  );
+  await delay(60);
+  await clickAt(
+    cdp,
+    clickedOverNormalWindow.widget.centreX,
+    clickedOverNormalWindow.widget.centreY,
+  );
+  const resetAfterRealClick = await waitForSnapshot(
+    cdp,
+    firstChild,
+    getLog,
+    'the Idle Circle after a real double-click Reset',
+    5000,
+    (candidate) => candidate.state === 'idle' && Math.abs(candidate.innerWidth - 136) <= 4,
+  );
+  assert.equal(resetAfterRealClick.state, 'idle');
+  await x11.send('normal-destroy');
+  await delay(300);
+
+  // Press-and-hold-and-drag moves the Widget while Idle without performing Start.
+  const idleBeforeDrag = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  await pressAt(cdp, idleBeforeDrag.widget.centreX, idleBeforeDrag.widget.centreY);
+  await delay(500);
+  await movePointerTo(cdp, idleBeforeDrag.widget.centreX + 40, idleBeforeDrag.widget.centreY + 30);
+  await delay(150);
+  const draggedIdle = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  const idleMovedX = draggedIdle.screenX - idleBeforeDrag.screenX;
+  const idleMovedY = draggedIdle.screenY - idleBeforeDrag.screenY;
+  assert.ok(
+    Math.abs(idleMovedX - 40) <= 8 && Math.abs(idleMovedY - 30) <= 8,
+    `Dragging while Idle should move the Widget by (40, 30), moved (${String(idleMovedX)}, ${String(idleMovedY)})`,
+  );
+  assert.equal(draggedIdle.state, 'idle');
+  assert.equal(draggedIdle.widget.borderRadius, '28px');
+  assert.ok(
+    Math.abs(draggedIdle.widget.width - 56) <= 3,
+    `The Widget should keep its Circle form while dragged in Idle, got ${String(draggedIdle.widget.width)}`,
+  );
+  await releaseAt();
+  await delay(600);
+  const afterIdleDrag = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(afterIdleDrag.state, 'idle', 'Dragging while Idle should never perform Start');
+  assert.equal(afterIdleDrag.elapsed.text, '');
+
+  // A quick press-move-release is a Drag: it moves the Widget and never Start.
+  const quickDragBefore = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  await pressAt(cdp, quickDragBefore.widget.centreX, quickDragBefore.widget.centreY);
+  await delay(60);
+  await movePointerTo(
+    cdp,
+    quickDragBefore.widget.centreX + 20,
+    quickDragBefore.widget.centreY + 10,
+  );
+  await delay(60);
+  await releaseAt();
+  await delay(doubleClickIntervalMs + 350);
+  const afterQuickDrag = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  const quickMovedX = afterQuickDrag.screenX - quickDragBefore.screenX;
+  const quickMovedY = afterQuickDrag.screenY - quickDragBefore.screenY;
+  assert.ok(
+    Math.abs(quickMovedX - 20) <= 8 && Math.abs(quickMovedY - 10) <= 8,
+    `A quick press-move-release should move the Widget by (20, 10), moved (${String(quickMovedX)}, ${String(quickMovedY)})`,
+  );
+  assert.equal(afterQuickDrag.state, 'idle', 'A quick press-move-release should never Start');
+  assert.equal(afterQuickDrag.elapsed.text, '');
+
+  // Pressing and holding without moving does nothing while Idle.
+  await pressAt(cdp, afterQuickDrag.widget.centreX, afterQuickDrag.widget.centreY);
+  await delay(500);
+  await releaseAt();
+  await delay(600);
+  const afterIdlePressHold = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(afterIdlePressHold.state, 'idle', 'A Hold should never perform Start');
+  assert.equal(afterIdlePressHold.elapsed.text, '');
+
+  // A single click while Idle performs Start once the double-click interval has elapsed.
+  await clickAt(cdp, afterIdlePressHold.widget.centreX, afterIdlePressHold.widget.centreY);
+  const running = await waitForSnapshot(
+    cdp,
+    firstChild,
+    getLog,
+    'the Running Capsule',
+    5000,
+    (candidate) =>
+      candidate.state === 'running' &&
+      Math.abs(candidate.innerWidth - 232) <= 4 &&
+      Math.abs(candidate.widget.width - 152) <= 0.1,
+  );
+
+  assert.equal(running.text, running.elapsed.text);
+  assert.match(running.text, /^\d+:\d{2}:\d{2}$/);
+  assert.ok(
+    Math.abs(running.innerWidth - 232) <= 4,
+    `Expected a ~232px wide window while Running, got ${running.innerWidth}`,
+  );
+  assert.ok(
+    Math.abs(running.innerHeight - 136) <= 4,
+    `Expected a ~136px tall window while Running, got ${running.innerHeight}`,
+  );
+  assert.ok(
+    Math.abs(running.widget.width - 152) <= 0.5,
+    `Expected the ~152px wide Capsule, got ${running.widget.width}`,
+  );
+  assert.equal(running.widget.height, 56);
+  assert.equal(running.widget.borderRadius, '28px');
+  assert.ok(
+    Math.abs(running.widget.centreX - running.innerWidth / 2) <= 1,
+    'The Running Capsule should be centred horizontally in the window',
+  );
+  assert.ok(
+    Math.abs(running.widget.centreY - running.innerHeight / 2) <= 1,
+    'The Running Capsule should be centred vertically in the window',
+  );
+  const idleAnchorX = afterIdlePressHold.screenX + afterIdlePressHold.widget.centreX;
+  const idleAnchorY = afterIdlePressHold.screenY + afterIdlePressHold.widget.centreY;
+  const runningAnchorX = running.screenX + running.widget.centreX;
+  const runningAnchorY = running.screenY + running.widget.centreY;
+  assert.ok(
+    Math.abs(runningAnchorX - idleAnchorX) <= 1,
+    `The Anchor should stay fixed horizontally (${String(idleAnchorX)} -> ${String(runningAnchorX)})`,
+  );
+  assert.ok(
+    Math.abs(runningAnchorY - idleAnchorY) <= 1,
+    `The Anchor should stay fixed vertically (${String(idleAnchorY)} -> ${String(runningAnchorY)})`,
+  );
+  for (const property of ['backgroundColor', 'borderTopWidth', 'borderTopStyle', 'boxShadow']) {
+    assert.equal(
+      running.widget[property],
+      snapshot.widget[property],
+      `Surface, border, and shadow should stay identical while Running (${property})`,
+    );
+  }
+  assert.ok(
+    running.widget.transitionDuration.includes('0.24s'),
+    `Expected a 0.24s expansion, got ${running.widget.transitionDuration}`,
+  );
+  assert.ok(
+    running.widget.transitionTimingFunction.includes('cubic-bezier(0.2, 0.8, 0.2, 1)'),
+    `Expected the calm expansion curve, got ${running.widget.transitionTimingFunction}`,
+  );
+  assert.equal(running.icon.display, 'none');
+  assert.equal(running.indicator.display, 'block');
+  assert.equal(running.indicator.width, 8);
+  assert.equal(running.indicator.height, 8);
+  assert.equal(running.indicator.backgroundColor, hexToRgb(snapshot.accent));
+  assert.equal(running.indicator.animationName, 'running-pulse');
+  assert.equal(running.indicator.animationDuration, '1.8s');
+  assert.equal(running.elapsed.display, 'block');
+  assert.equal(running.elapsed.fontSize, '16px');
+  assert.equal(running.elapsed.fontWeight, '600');
+  assert.equal(running.elapsed.fontVariantNumeric, 'tabular-nums');
+  const initialSeconds = parseElapsedSeconds(running.elapsed.text);
+  assert.ok(initialSeconds !== null, `Expected H:MM:SS Elapsed, got ${running.elapsed.text}`);
+
+  // Elapsed advances by wall-clock time.
+  const ticked = await waitForSnapshot(
+    cdp,
+    firstChild,
+    getLog,
+    'a ticked Elapsed',
+    3000,
+    (candidate) => {
+      const seconds = parseElapsedSeconds(candidate.elapsed.text);
+      return seconds !== null && seconds > initialSeconds;
+    },
+  );
+  const tickedSeconds = parseElapsedSeconds(ticked.elapsed.text);
+  assert.ok(tickedSeconds !== null && tickedSeconds > initialSeconds);
+
+  // A single click while Running does nothing.
+  await clickAt(cdp, running.widget.centreX, running.widget.centreY);
+  await delay(600);
+  const afterRunningClick = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(afterRunningClick.state, 'running');
+  const afterClickSeconds = parseElapsedSeconds(afterRunningClick.elapsed.text);
+  assert.ok(
+    afterClickSeconds !== null && afterClickSeconds >= tickedSeconds,
+    `A single click while Running should not reset or alter Elapsed (${ticked.elapsed.text} -> ${afterRunningClick.elapsed.text})`,
+  );
+  assert.ok(Math.abs(afterRunningClick.widget.width - 152) <= 0.5);
+
+  // Press-and-hold without moving leaves the Running Timer unchanged.
+  await pressAt(cdp, afterRunningClick.widget.centreX, afterRunningClick.widget.centreY);
+  await delay(doubleClickIntervalMs + 250);
+  await releaseAt();
+  await delay(600);
+  const afterHold = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(afterHold.state, 'running');
+  const afterHoldSeconds = parseElapsedSeconds(afterHold.elapsed.text);
+  assert.ok(
+    afterHoldSeconds !== null && afterHoldSeconds >= afterClickSeconds,
+    `A press-and-hold while Running should not Reset or alter Elapsed (${afterRunningClick.elapsed.text} -> ${afterHold.elapsed.text})`,
+  );
+  assert.ok(Math.abs(afterHold.widget.width - 152) <= 0.5);
+
+  // Press-and-hold-and-drag moves the Widget while Running and keeps it Running.
+  const runningBeforeDrag = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  const runningDragX = runningBeforeDrag.widget.centreX - 30;
+  const runningDragY = runningBeforeDrag.widget.centreY + 20;
+  await pressAt(cdp, runningBeforeDrag.widget.centreX, runningBeforeDrag.widget.centreY);
+  await delay(500);
+  await movePointerTo(cdp, runningDragX, runningDragY);
+  await delay(150);
+  const draggedRunning = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  const runningMovedX = draggedRunning.screenX - runningBeforeDrag.screenX;
+  const runningMovedY = draggedRunning.screenY - runningBeforeDrag.screenY;
+  assert.ok(
+    Math.abs(runningMovedX + 30) <= 8 && Math.abs(runningMovedY - 20) <= 8,
+    `Dragging while Running should move the Widget by (-30, 20), moved (${String(runningMovedX)}, ${String(runningMovedY)})`,
+  );
+  assert.equal(draggedRunning.state, 'running');
+  assert.ok(Math.abs(draggedRunning.widget.width - 152) <= 0.5);
+  const draggedRunningSeconds = parseElapsedSeconds(draggedRunning.elapsed.text);
+  assert.ok(
+    draggedRunningSeconds !== null && draggedRunningSeconds >= afterClickSeconds,
+    `Dragging while Running should not alter Elapsed (${afterRunningClick.elapsed.text} -> ${draggedRunning.elapsed.text})`,
+  );
+  await releaseAt();
+  await delay(300);
+  const afterRunningDrag = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(afterRunningDrag.state, 'running', 'Dragging while Running should never Reset');
+  const afterRunningDragSeconds = parseElapsedSeconds(afterRunningDrag.elapsed.text);
+  assert.ok(
+    afterRunningDragSeconds !== null && afterRunningDragSeconds >= draggedRunningSeconds,
+    'Elapsed should stay live after a Drag while Running',
+  );
+
+  // Pressing and holding without moving does nothing while Running.
+  await pressAt(cdp, afterRunningDrag.widget.centreX, afterRunningDrag.widget.centreY);
+  await delay(500);
+  await releaseAt();
+  await delay(300);
+  const afterRunningHold = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(afterRunningHold.state, 'running', 'A Hold should never Reset');
+  assert.equal(afterRunningHold.screenX, afterRunningDrag.screenX);
+  assert.equal(afterRunningHold.screenY, afterRunningDrag.screenY);
+
+  // The reduced-motion preference suppresses the expansion and pulse animations.
+  await cdp.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+  });
+  await delay(100);
+  const reducedMotion = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(reducedMotion.indicator.animationName, 'none');
+  assert.ok(
+    reducedMotion.widget.transitionDuration
+      .split(',')
+      .every((value) => Number.parseFloat(value) === 0),
+    `Expected no expansion transition under reduced motion, got ${reducedMotion.widget.transitionDuration}`,
+  );
+  await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+
+  // A double-click while Running performs Reset back to the Idle Circle.
+  const beforeReset = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  await clickAt(cdp, beforeReset.widget.centreX, beforeReset.widget.centreY);
+  await delay(60);
+  await clickAt(cdp, beforeReset.widget.centreX, beforeReset.widget.centreY);
+  const reset = await waitForSnapshot(
+    cdp,
+    firstChild,
+    getLog,
+    'the Idle Circle after Reset',
+    5000,
+    (candidate) =>
+      candidate.state === 'idle' &&
+      Math.abs(candidate.innerWidth - 136) <= 4 &&
+      Math.abs(candidate.widget.width - 56) <= 2,
+  );
+  assert.equal(reset.state, 'idle');
+  assert.equal(reset.text, '');
+  assert.equal(reset.elapsed.text, '');
+  assert.equal(reset.elapsed.display, 'none');
+  assert.ok(
+    Math.abs(reset.widget.width - 56) <= 2,
+    `Expected the contracted ~56px Circle after Reset, got ${reset.widget.width}`,
+  );
+  assert.equal(reset.widget.height, 56);
+  assert.equal(reset.widget.borderRadius, '28px');
+  assert.ok(
+    Math.abs(reset.innerWidth - 136) <= 4,
+    `Expected the ~136px Idle window after Reset, got ${reset.innerWidth}`,
+  );
+  assert.ok(
+    Math.abs(reset.innerHeight - 136) <= 4,
+    `Expected the ~136px tall Idle window after Reset, got ${reset.innerHeight}`,
+  );
+  assert.notEqual(reset.icon.display, 'none');
+  assert.equal(reset.indicator.display, 'none');
+  const resetAnchorX = reset.screenX + reset.widget.centreX;
+  const resetAnchorY = reset.screenY + reset.widget.centreY;
+  const beforeResetAnchorX = beforeReset.screenX + beforeReset.widget.centreX;
+  const beforeResetAnchorY = beforeReset.screenY + beforeReset.widget.centreY;
+  assert.ok(
+    Math.abs(resetAnchorX - beforeResetAnchorX) <= 1,
+    `Reset should contract the Capsule around its fixed Anchor horizontally (${String(beforeResetAnchorX)} -> ${String(resetAnchorX)})`,
+  );
+  assert.ok(
+    Math.abs(resetAnchorY - beforeResetAnchorY) <= 1,
+    `Reset should contract the Capsule around its fixed Anchor vertically (${String(beforeResetAnchorY)} -> ${String(resetAnchorY)})`,
+  );
+
+  // A double-click while Idle does nothing and never triggers Start.
+  await clickAt(cdp, reset.widget.centreX, reset.widget.centreY);
+  await delay(60);
+  await clickAt(cdp, reset.widget.centreX, reset.widget.centreY);
+  await delay(doubleClickIntervalMs + 350);
+  const afterIdleDoubleClick = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(afterIdleDoubleClick.state, 'idle');
+  assert.equal(afterIdleDoubleClick.text, '');
+  assert.ok(
+    Math.abs(afterIdleDoubleClick.widget.width - 56) <= 2,
+    `An Idle double-click should leave the 56px Circle, got ${afterIdleDoubleClick.widget.width}`,
+  );
+  assert.ok(Math.abs(afterIdleDoubleClick.innerWidth - 136) <= 4);
+
+  // A press-and-hold while Idle does nothing either.
+  await pressAt(cdp, reset.widget.centreX, reset.widget.centreY);
+  await delay(doubleClickIntervalMs + 250);
+  await releaseAt();
+  await delay(doubleClickIntervalMs + 300);
+  const afterIdleHold = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(afterIdleHold.state, 'idle');
+  assert.equal(afterIdleHold.text, '');
+  assert.ok(
+    Math.abs(afterIdleHold.widget.width - 56) <= 2,
+    `A press-and-hold while Idle should leave the 56px Circle, got ${afterIdleHold.widget.width}`,
+  );
+
+  // Starting again after Reset measures Elapsed from zero.
+  await clickAt(cdp, reset.widget.centreX, reset.widget.centreY);
+  const restarted = await waitForSnapshot(
+    cdp,
+    firstChild,
+    getLog,
+    'a fresh Running Capsule after Reset',
+    5000,
+    (candidate) => candidate.state === 'running' && candidate.elapsed.text !== '',
+  );
+  const restartedSeconds = parseElapsedSeconds(restarted.elapsed.text);
+  assert.ok(
+    restartedSeconds !== null && restartedSeconds <= 2,
+    `Expected Elapsed to restart from zero after Reset, got ${restarted.elapsed.text}`,
+  );
+
+  const pids = listElectronMainPids(userDataDir);
+  assert.equal(pids.length, 1, `Expected one Electron process, found ${pids.length}`);
+  const [electronPid] = pids;
+  const processCommand = readFileSync(`/proc/${electronPid}/cmdline`, 'utf8');
+  assert.ok(
+    processCommand.includes(OZONE_PLATFORM_SWITCH),
+    'The application should launch pinned to XWayland',
+  );
+
+  secondChild = spawn(
+    electronPath,
+    [OZONE_PLATFORM_SWITCH, '.', `--user-data-dir=${userDataDir}`],
+    { cwd: rootDir, env, stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+  const secondResult = await waitForExit(secondChild, 10000);
+  secondChild = undefined;
+  assert.equal(
+    secondResult.code,
+    0,
+    `A second launch should exit cleanly; got code ${String(secondResult.code)}, output: ${secondResult.log}`,
+  );
+  await delay(500);
+  assert.equal(firstChild.exitCode, null, 'The first launch should still be running');
+  assert.equal(
+    listElectronMainPids(userDataDir).length,
+    1,
+    'A second launch should not create another Widget process',
+  );
+  const pagesAfterSecondLaunch = await (
+    await globalThis.fetch(`http://127.0.0.1:${port}/json/list`)
+  ).json();
+  assert.equal(
+    pagesAfterSecondLaunch.filter(
+      (target) => target.type === 'page' && !String(target.url).includes('/input/'),
+    ).length,
+    1,
+    'A second launch should not create another Widget',
+  );
+
+  // The moved Position is remembered as JSON in the per-user data directory, and
+  // only the Position is written there.
+  const quitAnchorX = restarted.screenX + restarted.widget.centreX;
+  const quitAnchorY = restarted.screenY + restarted.widget.centreY;
+  const rememberedDocument = JSON.parse(readFileSync(positionFilePath, 'utf8'));
+  assert.ok(
+    typeof rememberedDocument === 'object' && rememberedDocument !== null,
+    'The remembered Position should be a JSON object',
+  );
+  assert.deepEqual(Object.keys(rememberedDocument).sort(), ['x', 'y']);
+  assert.ok(
+    Math.abs(rememberedDocument.x - quitAnchorX) <= 2 &&
+      Math.abs(rememberedDocument.y - quitAnchorY) <= 2,
+    `The remembered Position should be the dragged Anchor, got (${String(rememberedDocument.x)}, ${String(rememberedDocument.y)}) for (${String(quitAnchorX)}, ${String(quitAnchorY)})`,
+  );
+
+  // Quitting while Running and launching again restores the remembered Position
+  // and always leaves the Timer Idle with Elapsed at zero.
+  const defaultAnchorX = snapshot.screenX + snapshot.widget.centreX;
+  const defaultAnchorY = snapshot.screenY + snapshot.widget.centreY;
+  await stopProcess(firstChild);
+  firstChild = undefined;
+  await reapElectronProcesses();
+  await delay(300);
+
+  const relaunchPort = await getFreePort();
+  let relaunchLog = '';
+  relaunchedChild = spawn(
+    electronPath,
+    [
+      OZONE_PLATFORM_SWITCH,
+      '.',
+      `--user-data-dir=${userDataDir}`,
+      `--remote-debugging-port=${relaunchPort}`,
+    ],
+    { cwd: rootDir, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+  relaunchedChild.stdout.on('data', (chunk) => {
+    relaunchLog += chunk.toString();
+  });
+  relaunchedChild.stderr.on('data', (chunk) => {
+    relaunchLog += chunk.toString();
+  });
+  const relaunchGetLog = () => relaunchLog.slice(-2000);
+  const relaunchTarget = await waitForPageTarget(
+    relaunchPort,
+    relaunchedChild,
+    relaunchGetLog,
+    20000,
+  );
+  relaunchCdp = connectToPage(relaunchTarget.webSocketDebuggerUrl);
+  const restored = await waitForSnapshot(
+    relaunchCdp,
+    relaunchedChild,
+    relaunchGetLog,
+    'the restored Idle Widget after a quit while Running',
+    10000,
+    (candidate) => candidate.state === 'idle' && candidate.visibilityState === 'visible',
+  );
+  assert.equal(restored.state, 'idle', 'Every launch should leave the Timer Idle');
+  assert.equal(restored.elapsed.text, '', 'Every launch should leave Elapsed at zero');
+  assert.equal(restored.text, '');
+  const restoredAnchorX = restored.screenX + restored.widget.centreX;
+  const restoredAnchorY = restored.screenY + restored.widget.centreY;
+  assert.ok(
+    Math.abs(restoredAnchorX - quitAnchorX) <= 2 && Math.abs(restoredAnchorY - quitAnchorY) <= 2,
+    `The next launch should restore the remembered Position (${String(quitAnchorX)}, ${String(quitAnchorY)}) -> (${String(restoredAnchorX)}, ${String(restoredAnchorY)})`,
+  );
+  assert.ok(
+    Math.abs(restoredAnchorX - defaultAnchorX) > 4 ||
+      Math.abs(restoredAnchorY - defaultAnchorY) > 4,
+    'The restored Position should be the moved one, not the Default position',
+  );
+  assert.ok(
+    Math.abs(restored.widget.width - 56) <= 2,
+    `The next launch should show the Idle Circle, got ${String(restored.widget.width)}`,
+  );
+
+  // Right-clicking the Widget opens its menu, and choosing Quit exits cleanly.
+  await clickAt(relaunchCdp, restored.widget.centreX, restored.widget.centreY, 3);
+  await delay(400);
+  const idleInputOrigin = {
+    x: restored.screenX + restored.innerWidth / 2 - 28,
+    y: restored.screenY + restored.innerHeight / 2 - 28,
+  };
+  await x11.send(`click ${String(idleInputOrigin.x + 56)} ${String(idleInputOrigin.y + 80)} 1`);
+  const quitResult = await waitForExit(relaunchedChild, 10000);
+  relaunchedChild = undefined;
+  assert.equal(
+    quitResult.code,
+    0,
+    `Choosing Quit from the Widget menu should exit cleanly; got code ${String(quitResult.code)}: ${quitResult.log}`,
+  );
+  await delay(500);
+  assert.equal(
+    listElectronMainPids(userDataDir).length,
+    0,
+    'Quitting should leave no Widget process behind',
+  );
+  if (trayItemsBefore !== null) {
+    const trayItemsAfterQuit = statusNotifierItems() ?? [];
+    const ourItems = trayItemsAfterQuit.filter((item) => {
+      const toolTip = statusNotifierToolTip(item) ?? '';
+      return toolTip.includes('Desktop Timer');
+    });
+    assert.equal(ourItems.length, 0, 'Quitting should remove the tray icon');
+  }
+
+  console.log(
+    `Smoke check passed: the Idle Widget appeared (${snapshot.dark ? 'dark' : 'light'} Surface, Accent ${snapshot.accent}, ${String(snapshot.innerWidth)}x${String(snapshot.innerHeight)} window), a single click entered Running with a ${String(running.widget.width)}x${String(running.widget.height)} Capsule at ${running.elapsed.text} Elapsed, a double-click Reset returned it to the Idle Circle with Elapsed at zero, an Idle double-click and press-and-hold did nothing, runs on XWayland, a second launch created no second Widget, the moved Position was remembered in position.json, launching again after quitting while Running came back Idle at zero Elapsed at (${String(restoredAnchorX)}, ${String(restoredAnchorY)}), real XTest clicks started the Capsule and passed padding clicks through to a raised normal window beneath, the tray icon registered with the StatusNotifierItem watcher, and choosing Quit from the Widget menu exited cleanly.`,
+  );
+} catch (error) {
+  console.error('Smoke check failed:', error instanceof Error ? error.message : error);
+  if (appLog.trim() !== '') {
+    console.error('Application output:\n' + appLog.slice(-3000).trim());
+  }
+  process.exitCode = 1;
+} finally {
+  relaunchCdp?.close();
+  cdp?.close();
+  await stopProcess(firstChild);
+  await stopProcess(secondChild);
+  await stopProcess(relaunchedChild);
+  await reapElectronProcesses();
+  if (x11 !== undefined) {
+    try {
+      await x11.send('quit');
+    } catch {
+      // The helper is already gone.
+    }
+    await stopProcess(x11.child);
+  }
+  rmSync(userDataDir, { recursive: true, force: true });
+}

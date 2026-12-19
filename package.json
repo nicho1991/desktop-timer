@@ -1,0 +1,35 @@
+{
+  "name": "desktop-timer",
+  "productName": "Desktop Timer",
+  "version": "0.1.0",
+  "description": "A small always-on-top desktop widget that tracks how long you have been sitting at the computer.",
+  "private": true,
+  "license": "MIT",
+  "author": "Nicholas Ladefoged",
+  "main": "dist/main/main.js",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "build": "rm -rf dist && tsc -p tsconfig.main.json && tsc -p tsconfig.renderer.json && node scripts/copy-static.mjs",
+    "start": "npm run build && node scripts/start.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test",
+    "install-desktop": "node scripts/install-desktop.mjs",
+    "uninstall-desktop": "node scripts/uninstall-desktop.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^24.19.5",
+    "electron": "40.9.3",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^4.1.12"
+  }
+}

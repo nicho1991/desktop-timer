@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
+    "module": "ES2022",
+    "moduleResolution": "Bundler",
+    "rootDir": "src",
+    "outDir": "dist/renderer",
+    "noEmit": false,
+    "sourceMap": true
+  },
+  "include": ["src/renderer/**/*.ts", "src/input/**/*.ts", "src/shared/**/*.ts"]
+}

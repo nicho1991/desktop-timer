@@ -1,0 +1,87 @@
+# Desktop Timer
+
+Desktop Timer is a small always-on-top desktop **Widget** for KDE Plasma that shows how long you have been sitting at the computer in one stretch. It is deliberately quiet: no sounds, no notifications, no accounts, and no network activity. It stays above other windows and on every virtual desktop, including over fullscreen applications, so you can check **Elapsed** out of the corner of your eye and notice when it is time to take a break. While it runs it also keeps a small icon in the KDE system tray so you can quit it at any time.
+
+## Behaviour and gestures
+
+The **Timer** has two states, **Idle** and **Running**.
+
+- In **Idle** the **Widget** is a compact 56px **Circle** with an **Accent**-coloured **Start icon**. A single click triggers **Start**: the **Widget** expands smoothly into the **Capsule**, which shows **Elapsed** as `H:MM:SS` beside the pulsing **Running indicator**.
+- **Start** waits for the double-click interval after a click while **Idle**, so a double-click while **Idle** is ignored and never triggers **Start**.
+- While **Running**, **Elapsed** is real wall-clock time since **Start**, so it stays accurate through screen lock, suspend, and sleep. A single click while **Running** does nothing.
+- A double-click while **Running** triggers **Reset**, returning the **Widget** to the **Idle** **Circle** with **Elapsed** at zero.
+- Pressing and holding without moving is a **Hold** and changes nothing in either state. Pressing, holding, and moving is a **Drag**: it moves the **Widget** anywhere on the desktop in either state and never changes the **Timer**.
+- The **Widget** grows and shrinks around its fixed **Anchor**, follows the system light and dark colour scheme and the KDE **Accent**, and tones down its expansion and pulse animations when reduced motion is requested in system settings.
+- Launching the **Widget** again while it is already running does not open a second one.
+- Every launch leaves the **Timer** **Idle** with **Elapsed** at zero. The **Timer**'s state and **Elapsed** are never saved between launches.
+- The **Widget** adds no autostart entry, so it appears only when you launch it. While it runs, a **Desktop Timer** icon sits in the KDE system tray; its menu has **Quit**.
+
+## Quit
+
+There are two ways to take the running **Widget** down:
+
+- Right-click the **Widget** and choose **Quit** from its menu.
+- Choose **Quit** from the **Desktop Timer** system tray icon.
+
+Either way the **Widget** closes, the tray icon disappears, and the process exits cleanly. The next launch starts **Idle** at zero **Elapsed** in the remembered **Position**.
+
+## Requirements
+
+- Linux with KDE Plasma (the **Widget** reads KDE settings and targets the Plasma desktop; other desktops are not supported)
+- Node.js 22 or newer
+- npm
+- An X11 session, or a Wayland session with XWayland (see [XWayland on Wayland](#xwayland-on-wayland))
+
+Electron is installed by `npm install`; you do not need to install it separately.
+
+## Install
+
+1. Clone the repository and open a terminal in the checkout.
+2. Install the dependencies with `npm install`.
+3. Build the **Widget** with `npm run build`.
+4. Register the KDE application launcher entry and the application icon with `npm run install-desktop`.
+5. Launch **Desktop Timer** from the KDE application launcher.
+
+The launcher entry points at your local checkout with absolute paths, so launching from the KDE application launcher runs the build in that checkout. When the KDE tools are available, the installer validates the launcher entry and refreshes the KDE menu cache so the entry and its application icon appear promptly. The icon is installed in your local hicolor scalable application icon theme directory.
+
+If the checkout moves, run `npm run install-desktop` again so the launcher entry points at the new location. If you update the checkout in place, run `npm run build` again; the launcher entry keeps pointing at the same checkout. Installation never creates an autostart entry, so **Desktop Timer** runs only when you launch it.
+
+You can also run the **Widget** directly from the checkout without installing the launcher entry by running `npm start`.
+
+## Uninstall
+
+If **Desktop Timer** is running, quit it first: right-click the **Widget** and choose **Quit**, or use **Quit** in the system tray icon menu. Then run `npm run uninstall-desktop` from the checkout. This removes the KDE application launcher entry and the installed application icon, refreshes the KDE menu cache when the KDE tools are available, and leaves other launcher entries and icons untouched. It is safe to run when **Desktop Timer** is not installed. Since nothing is added to autostart, there is nothing else to remove.
+
+## Where your Position is stored
+
+The **Widget** remembers only its **Position** — where the **Anchor** sits on the desktop — in `position.json` in Electron's per-user application data directory, which on Linux is `~/.config/Desktop Timer/position.json`. If there is no saved **Position**, or the saved one is no longer on a connected display, the **Widget** uses the **Default position**: horizontally centred at 40 percent of the primary display's work area. The **Timer**'s state and **Elapsed** are never stored, so every launch leaves the **Timer** **Idle** with **Elapsed** at zero.
+
+## KDE settings
+
+- **Accent**: read from `AccentColor` in the `[General]` group of `~/.config/kdeglobals`. Both a hex value and an `R,G,B` triplet are accepted. When the key is missing or cannot be parsed, the **Widget** falls back to the Breeze light **Accent**, `#3daee9`. The **Accent** colours the **Start icon** and the **Running indicator**.
+- **Double-click interval**: read from `DoubleClickInterval` in the `[KDE]` group of `~/.config/kdeglobals`, in milliseconds, defaulting to 400 when the key is missing or cannot be parsed. That one interval sets how long the **Widget** waits for a second click, the short delay before **Start** from **Idle** so that an **Idle** double-click never triggers **Start**, and the threshold at which pressing without moving becomes a **Hold** rather than a click.
+- Light and dark appearance follows the system colour scheme.
+
+## XWayland on Wayland
+
+On a Wayland session the **Widget** runs through XWayland. This keeps always-on-top, all-desktops, fullscreen visibility, dragging, and the transparent padding that passes clicks through to the desktop beneath reliable under KWin. No configuration is needed; the **Widget** pins itself to XWayland when it launches.
+
+## Development
+
+Use `npm run check` to run the full local check: type checking, linting, formatting check, and unit tests. Each step is also available on its own:
+
+- `npm run typecheck` — type-check the main process, renderer, and tests.
+- `npm run lint` — run ESLint with strict and type-aware rules.
+- `npm run format` — format the code with Prettier.
+- `npm run format:check` — check formatting without changing files.
+- `npm run test` — run the unit tests with Vitest.
+- `npm run build` — compile the application and copy static renderer assets.
+- `npm start` — build and run the **Widget**.
+- `npm run smoke` — run the GUI smoke check against the current X display. It needs `python3` with `libX11` and `libXtst`, because it clicks and drags the running **Widget** with real X11 input through `scripts/x11-input.py`, and it needs `gdbus` to check the tray icon registration.
+- `npm run check` — typecheck, lint, format check, and tests in one command.
+- `npm run install-desktop` — install the KDE application launcher entry and application icon for this checkout.
+- `npm run uninstall-desktop` — remove the KDE application launcher entry and application icon.
+
+## License
+
+Desktop Timer is released under the MIT License. See [LICENSE](LICENSE). Copyright (c) 2026 Nicholas Ladefoged.
