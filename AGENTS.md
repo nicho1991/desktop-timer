@@ -9,6 +9,9 @@ The parent context is kept deliberately small. The parent routes, decides, and i
 - **Keep exploratory work out of the parent.** Electron/browser probes, screenshots, test loops, and log chasing happen in a subagent; the parent receives the outcome.
 - **One writer per working tree.** Run `implementer` one at a time; parallelize read-only agents freely.
 - **Write self-contained briefs.** Children start cold: goal, cwd, constraints, acceptance criteria, validation, and desired output.
+- **Time-box every child.** Give ~20 min and require finish/report before 30 min; tell it to stop once acceptance criteria are green and to commit WIP or write a concise status file before timeout. Split large work before dispatch and avoid open-ended probing.
+- **Recover before retrying.** On timeout inspect the child's report and uncommitted changes before any retry, never discard partial work, and name one recovery owner for the rest.
+- **Bound parent diagnostics.** Cap direct diagnostic reads in the parent and require compressed decision briefs from scouts; do not read raw dumps into the parent context. See `docs/agents/delegation.md`.
 - **Ask for concise outputs.** Conclusions and file paths, not dumps.
 
 ## Git flow
