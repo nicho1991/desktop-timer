@@ -76,6 +76,16 @@ _Avoid_: brand colour, primary colour, theme colour
 The **Widget**'s base colour, following the desktop's light or dark colour scheme.
 _Avoid_: background, card, fill
 
+### Controls
+
+**Tray**:
+The **Desktop Timer** icon in the KDE system tray, shown while the **Widget** is running, whose menu contains **Quit**. It overrides the original issue #2 no-tray requirement (see [ADR-0002](docs/adr/0002-two-window-input-shield-and-tray.md)).
+_Avoid_: notification area, systray, tray applet, status icon
+
+**Quit**:
+The action that removes the running **Widget** from the desktop, available from the **Widget**'s right-click menu and the **Tray** menu. The **Widget** and **Tray** disappear, the process ends, and the next launch starts **Idle** at zero **Elapsed** in the remembered **Position**.
+_Avoid_: exit, close, kill, stop
+
 ### Position
 
 **Position**:
@@ -85,3 +95,17 @@ _Avoid_: location, coordinates, placement, window state
 **Default position**:
 The **Position** used when there is no remembered **Position** or the remembered one is no longer visible on a connected display.
 _Avoid_: home position, starting position, fallback position
+
+### Windows and input
+
+**Visual window**:
+The click-through window that draws the **Widget**'s **Surface**, shadow, **Start icon** or **Running indicator**, and **Elapsed**. It never takes pointer input; the **Input window** sits over it.
+_Avoid_: main window, canvas window, background window
+
+**Input window**:
+The transparent, shaped window laid over exactly the visible **Circle** or **Capsule** that receives real pointer input and hosts the right-click **Quit** menu, forwarding pointer events to the **Widget**'s renderer. Clicks outside its shaped area are **Click-through** to whatever is beneath.
+_Avoid_: input surface, overlay, hit window, shield window
+
+**Click-through**:
+A window or region that takes no pointer input, so clicks reach whatever is beneath it, such as the transparent shadow margin around the **Widget** or the **Visual window** as a whole.
+_Avoid_: pass-through, mouse-transparent, ghost window

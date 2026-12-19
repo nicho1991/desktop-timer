@@ -1,0 +1,42 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+const rootDir = path.resolve(__dirname, '..');
+const adrPath = 'docs/adr/0002-two-window-input-shield-and-tray.md';
+
+function read(relativePath: string): string {
+  return readFileSync(path.join(rootDir, relativePath), 'utf8');
+}
+
+describe('domain documentation', () => {
+  it('defines Tray, Quit, and the two-window input terms in the glossary', () => {
+    const glossary = read('GLOSSARY.md');
+
+    for (const term of ['Tray', 'Quit', 'Visual window', 'Input window', 'Click-through']) {
+      expect(glossary).toContain(`**${term}**:`);
+    }
+  });
+
+  it('records the input shield and tray override in ADR-0002', () => {
+    expect(existsSync(path.join(rootDir, adrPath))).toBe(true);
+    const adr = read(adrPath);
+
+    expect(adr).toContain('## Override of issue #2');
+    expect(adr).toContain('## Rejected alternatives');
+    expect(adr).toContain('## Known platform limits');
+    expect(adr).toContain('setIgnoreMouseEvents');
+    expect(adr).toContain('setShape');
+    expect(adr).toContain('focusable');
+  });
+
+  it('points at the glossary and ADR-0002 from the README with the override note', () => {
+    const readme = read('README.md');
+
+    expect(readme).toContain('[GLOSSARY.md](GLOSSARY.md)');
+    expect(readme).toContain(adrPath);
+    expect(readme).toMatch(/override/i);
+    expect(readme).not.toContain('no tray icon');
+  });
+});
