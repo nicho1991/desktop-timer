@@ -4,21 +4,74 @@ A small desktop widget that tracks how long its user has been sitting at the com
 
 ## Language
 
+### Widget and timer
+
+**Widget**:
+The visible on-screen object the user clicks and drags to control the **Timer**.
+_Avoid_: window, app, button, timer
+
+**Timer**:
+The two-state tracker, **Idle** or **Running**, that measures **Elapsed**.
+_Avoid_: stopwatch, clock, counter
+
 **Idle**:
-The timer's resting state, in which no time is counted and **Elapsed** is zero.
+The **Timer**'s resting state, in which no time is counted and **Elapsed** is zero.
 _Avoid_: stopped, paused, off
 
 **Running**:
-The timer's active state, entered by a **Start**, in which **Elapsed** counts up.
+The **Timer**'s counting state, entered by a **Start**, in which **Elapsed** increases.
 _Avoid_: active, started, on
 
 **Start**:
-The transition from **Idle** to **Running**, triggered by a single click on the widget. It marks the instant from which **Elapsed** is measured.
+The transition from **Idle** to **Running**, triggered by a single click on the **Widget**. It marks the instant from which **Elapsed** is measured.
+_Avoid_: begin, launch
 
 **Elapsed**:
 The real time that has passed since **Start**, shown in hours, minutes, and seconds. It keeps counting through screen lock, suspend, and sleep.
 _Avoid_: duration, total, time
 
 **Reset**:
-The transition from **Running** back to **Idle**, triggered by double-clicking the widget, which returns **Elapsed** to zero. Quitting or crashing the app also leaves the timer **Idle** on next launch.
+The transition from **Running** back to **Idle**, triggered by double-clicking the **Widget**, which returns **Elapsed** to zero. Quitting or crashing the app also leaves the **Timer** **Idle** on next launch.
 _Avoid_: stop, pause, freeze, clear
+
+### Forms and geometry
+
+**Circle**:
+The **Widget**'s compact round form, shown while the **Timer** is **Idle**.
+_Avoid_: orb, badge, round button
+
+**Capsule**:
+The **Widget**'s expanded horizontal form, shown while the **Timer** is **Running** and containing the **Running indicator** and **Elapsed**.
+_Avoid_: pill, bar, panel
+
+**Anchor**:
+The **Widget**'s fixed centre point, which stays put when the **Widget** changes between **Circle** and **Capsule**.
+_Avoid_: pivot, origin, center
+
+### Appearance
+
+**Start icon**:
+The triangular mark in the **Circle** that signals **Start**.
+_Avoid_: play button, play icon, glyph
+
+**Running indicator**:
+The pulsing **Accent**-coloured marker in the **Capsule** that signals **Running**.
+_Avoid_: dot, pulse, status light, spinner
+
+**Accent**:
+The system highlight colour applied to the **Start icon** and **Running indicator**.
+_Avoid_: brand colour, primary colour, theme colour
+
+**Surface**:
+The **Widget**'s base colour, following the desktop's light or dark colour scheme.
+_Avoid_: background, card, fill
+
+### Position
+
+**Position**:
+The **Widget**'s place on the desktop, remembered between launches.
+_Avoid_: location, coordinates, placement, window state
+
+**Default position**:
+The **Position** used when there is no remembered **Position** or the remembered one is no longer visible on a connected display.
+_Avoid_: home position, starting position, fallback position
