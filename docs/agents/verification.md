@@ -17,5 +17,5 @@ Use this for any change that touches the window, rendering, input, tray, or the 
 
 ## Briefs and reviews
 
-- **Implementer and spec-reviewer briefs** for UI/input work must list every user journey from the spec — launching, clicking, dragging, resetting, quitting from the **Widget** menu and the tray, removal/uninstall, and relaunching — and require evidence for each journey that applies.
+- **Implementer and spec-reviewer briefs** for UI/input work must list every user journey from the spec — launching, clicking, dragging, resetting, quitting from the **Widget** menu and the tray, removal/uninstall, and relaunching — and require evidence for each journey that applies. Time boxes, checkpoints, and timeout recovery follow `docs/agents/delegation.md`.
 - **Spec reviewers** walk those journeys against the running app or the PR's recorded demo/evidence, including exit/removal and relaunch. Treat synthetic-only checks (CDP or similar) as insufficient proof of real input hit-testing.
