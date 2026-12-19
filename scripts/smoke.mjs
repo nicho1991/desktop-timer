@@ -265,6 +265,33 @@ async function clickAt(cdp, x, y) {
   });
 }
 
+async function pressAt(cdp, x, y) {
+  await cdp.send('Input.dispatchMouseEvent', {
+    type: 'mouseMoved',
+    x,
+    y,
+    button: 'none',
+    clickCount: 0,
+  });
+  await cdp.send('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x,
+    y,
+    button: 'left',
+    clickCount: 1,
+  });
+}
+
+async function releaseAt(cdp, x, y) {
+  await cdp.send('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x,
+    y,
+    button: 'left',
+    clickCount: 1,
+  });
+}
+
 function parseElapsedSeconds(text) {
   const match = /^(\d+):(\d{2}):(\d{2})$/.exec(text);
   if (match === null) {
@@ -423,6 +450,12 @@ try {
   assert.ok(snapshot.csp.includes("script-src 'self'"));
   assert.ok(snapshot.csp.includes("style-src 'self'"));
 
+  const doubleClickIntervalMs = await cdp.evaluate('window.desktopTimer.getDoubleClickInterval()');
+  assert.ok(
+    typeof doubleClickIntervalMs === 'number' && doubleClickIntervalMs > 0,
+    'The renderer should read the configured double-click interval',
+  );
+
   // A single click while Idle performs Start once the double-click interval has elapsed.
   await clickAt(cdp, snapshot.widget.centreX, snapshot.widget.centreY);
   const running = await waitForSnapshot(
@@ -529,6 +562,20 @@ try {
   );
   assert.ok(Math.abs(afterRunningClick.widget.width - 152) <= 0.5);
 
+  // Press-and-hold without moving leaves the Running Timer unchanged.
+  await pressAt(cdp, afterRunningClick.widget.centreX, afterRunningClick.widget.centreY);
+  await delay(doubleClickIntervalMs + 250);
+  await releaseAt(cdp, afterRunningClick.widget.centreX, afterRunningClick.widget.centreY);
+  await delay(600);
+  const afterHold = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(afterHold.state, 'running');
+  const afterHoldSeconds = parseElapsedSeconds(afterHold.elapsed.text);
+  assert.ok(
+    afterHoldSeconds !== null && afterHoldSeconds >= afterClickSeconds,
+    `A press-and-hold while Running should not Reset or alter Elapsed (${afterRunningClick.elapsed.text} -> ${afterHold.elapsed.text})`,
+  );
+  assert.ok(Math.abs(afterHold.widget.width - 152) <= 0.5);
+
   // The reduced-motion preference suppresses the expansion and pulse animations.
   await cdp.send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
@@ -543,6 +590,96 @@ try {
     `Expected no expansion transition under reduced motion, got ${reducedMotion.widget.transitionDuration}`,
   );
   await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+
+  // A double-click while Running performs Reset back to the Idle Circle.
+  const beforeReset = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  await clickAt(cdp, beforeReset.widget.centreX, beforeReset.widget.centreY);
+  await delay(60);
+  await clickAt(cdp, beforeReset.widget.centreX, beforeReset.widget.centreY);
+  const reset = await waitForSnapshot(
+    cdp,
+    firstChild,
+    getLog,
+    'the Idle Circle after Reset',
+    5000,
+    (candidate) =>
+      candidate.state === 'idle' &&
+      Math.abs(candidate.innerWidth - 136) <= 4 &&
+      Math.abs(candidate.widget.width - 56) <= 2,
+  );
+  assert.equal(reset.state, 'idle');
+  assert.equal(reset.text, '');
+  assert.equal(reset.elapsed.text, '');
+  assert.equal(reset.elapsed.display, 'none');
+  assert.ok(
+    Math.abs(reset.widget.width - 56) <= 2,
+    `Expected the contracted ~56px Circle after Reset, got ${reset.widget.width}`,
+  );
+  assert.equal(reset.widget.height, 56);
+  assert.equal(reset.widget.borderRadius, '28px');
+  assert.ok(
+    Math.abs(reset.innerWidth - 136) <= 4,
+    `Expected the ~136px Idle window after Reset, got ${reset.innerWidth}`,
+  );
+  assert.ok(
+    Math.abs(reset.innerHeight - 136) <= 4,
+    `Expected the ~136px tall Idle window after Reset, got ${reset.innerHeight}`,
+  );
+  assert.notEqual(reset.icon.display, 'none');
+  assert.equal(reset.indicator.display, 'none');
+  const resetAnchorX = reset.screenX + reset.widget.centreX;
+  const resetAnchorY = reset.screenY + reset.widget.centreY;
+  assert.ok(
+    Math.abs(resetAnchorX - idleAnchorX) <= 1,
+    `Reset should contract the Capsule around its fixed Anchor horizontally (${String(idleAnchorX)} -> ${String(resetAnchorX)})`,
+  );
+  assert.ok(
+    Math.abs(resetAnchorY - idleAnchorY) <= 1,
+    `Reset should contract the Capsule around its fixed Anchor vertically (${String(idleAnchorY)} -> ${String(resetAnchorY)})`,
+  );
+
+  // A double-click while Idle does nothing and never triggers Start.
+  await clickAt(cdp, reset.widget.centreX, reset.widget.centreY);
+  await delay(60);
+  await clickAt(cdp, reset.widget.centreX, reset.widget.centreY);
+  await delay(doubleClickIntervalMs + 350);
+  const afterIdleDoubleClick = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(afterIdleDoubleClick.state, 'idle');
+  assert.equal(afterIdleDoubleClick.text, '');
+  assert.ok(
+    Math.abs(afterIdleDoubleClick.widget.width - 56) <= 2,
+    `An Idle double-click should leave the 56px Circle, got ${afterIdleDoubleClick.widget.width}`,
+  );
+  assert.ok(Math.abs(afterIdleDoubleClick.innerWidth - 136) <= 4);
+
+  // A press-and-hold while Idle does nothing either.
+  await pressAt(cdp, reset.widget.centreX, reset.widget.centreY);
+  await delay(doubleClickIntervalMs + 250);
+  await releaseAt(cdp, reset.widget.centreX, reset.widget.centreY);
+  await delay(doubleClickIntervalMs + 300);
+  const afterIdleHold = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(afterIdleHold.state, 'idle');
+  assert.equal(afterIdleHold.text, '');
+  assert.ok(
+    Math.abs(afterIdleHold.widget.width - 56) <= 2,
+    `A press-and-hold while Idle should leave the 56px Circle, got ${afterIdleHold.widget.width}`,
+  );
+
+  // Starting again after Reset measures Elapsed from zero.
+  await clickAt(cdp, reset.widget.centreX, reset.widget.centreY);
+  const restarted = await waitForSnapshot(
+    cdp,
+    firstChild,
+    getLog,
+    'a fresh Running Capsule after Reset',
+    5000,
+    (candidate) => candidate.state === 'running' && candidate.elapsed.text !== '',
+  );
+  const restartedSeconds = parseElapsedSeconds(restarted.elapsed.text);
+  assert.ok(
+    restartedSeconds !== null && restartedSeconds <= 2,
+    `Expected Elapsed to restart from zero after Reset, got ${restarted.elapsed.text}`,
+  );
 
   const pids = listElectronMainPids(userDataDir);
   assert.equal(pids.length, 1, `Expected one Electron process, found ${pids.length}`);
@@ -582,7 +719,7 @@ try {
   );
 
   console.log(
-    `Smoke check passed: the Idle Widget appeared (${snapshot.dark ? 'dark' : 'light'} Surface, Accent ${snapshot.accent}, ${String(snapshot.innerWidth)}x${String(snapshot.innerHeight)} window), a single click entered Running with a ${String(running.widget.width)}x${String(running.widget.height)} Capsule at ${running.elapsed.text} Elapsed, runs on XWayland, and a second launch created no second Widget.`,
+    `Smoke check passed: the Idle Widget appeared (${snapshot.dark ? 'dark' : 'light'} Surface, Accent ${snapshot.accent}, ${String(snapshot.innerWidth)}x${String(snapshot.innerHeight)} window), a single click entered Running with a ${String(running.widget.width)}x${String(running.widget.height)} Capsule at ${running.elapsed.text} Elapsed, a double-click Reset returned it to the Idle Circle with Elapsed at zero, an Idle double-click and press-and-hold did nothing, runs on XWayland, and a second launch created no second Widget.`,
   );
 } catch (error) {
   console.error('Smoke check failed:', error instanceof Error ? error.message : error);

@@ -4,26 +4,31 @@ export interface Timer {
   readonly status: TimerStatus;
   readonly startInstant: number | null;
   readonly pendingClickInstant: number | null;
+  readonly pressedInstant: number | null;
 }
 
 export function idleTimer(): Timer {
-  return { status: 'idle', startInstant: null, pendingClickInstant: null };
+  return { status: 'idle', startInstant: null, pendingClickInstant: null, pressedInstant: null };
 }
 
-function settlePendingStart(timer: Timer, now: number, doubleClickIntervalMs: number): Timer {
+function settlePendingClick(timer: Timer, now: number, doubleClickIntervalMs: number): Timer {
   if (
-    timer.status === 'idle' &&
-    timer.pendingClickInstant !== null &&
-    now - timer.pendingClickInstant >= doubleClickIntervalMs
+    timer.pendingClickInstant === null ||
+    now - timer.pendingClickInstant < doubleClickIntervalMs
   ) {
+    return timer;
+  }
+
+  if (timer.status === 'idle') {
     return {
+      ...timer,
       status: 'running',
       startInstant: timer.pendingClickInstant,
       pendingClickInstant: null,
     };
   }
 
-  return timer;
+  return { ...timer, pendingClickInstant: null };
 }
 
 export function clickTimer(
@@ -31,22 +36,58 @@ export function clickTimer(
   clickInstant: number,
   doubleClickIntervalMs: number,
 ): Timer {
-  const settled = settlePendingStart(timer, clickInstant, doubleClickIntervalMs);
+  const settled = settlePendingClick(timer, clickInstant, doubleClickIntervalMs);
 
-  if (settled.status === 'running') {
-    return settled;
+  if (settled.status === 'idle') {
+    if (settled.pendingClickInstant === null) {
+      return { ...settled, pendingClickInstant: clickInstant };
+    }
+
+    // A second click inside the double-click window cancels the pending Start.
+    return idleTimer();
   }
 
   if (settled.pendingClickInstant === null) {
-    return { status: 'idle', startInstant: null, pendingClickInstant: clickInstant };
+    return { ...settled, pendingClickInstant: clickInstant };
   }
 
-  // A second click inside the double-click window cancels the pending Start.
+  // A double-click while Running performs Reset.
   return idleTimer();
 }
 
+export function pressTimer(
+  timer: Timer,
+  pressInstant: number,
+  doubleClickIntervalMs: number,
+): Timer {
+  const settled = settlePendingClick(timer, pressInstant, doubleClickIntervalMs);
+  return { ...settled, pressedInstant: pressInstant };
+}
+
+export function releaseTimer(
+  timer: Timer,
+  releaseInstant: number,
+  doubleClickIntervalMs: number,
+): Timer {
+  const settled = settlePendingClick(timer, releaseInstant, doubleClickIntervalMs);
+
+  if (settled.pressedInstant === null) {
+    return settled;
+  }
+
+  const pressDuration = releaseInstant - settled.pressedInstant;
+  const released: Timer = { ...settled, pressedInstant: null };
+
+  // A press-and-hold without moving is not a click.
+  if (pressDuration >= doubleClickIntervalMs) {
+    return released;
+  }
+
+  return clickTimer(released, releaseInstant, doubleClickIntervalMs);
+}
+
 export function advanceTimer(timer: Timer, now: number, doubleClickIntervalMs: number): Timer {
-  return settlePendingStart(timer, now, doubleClickIntervalMs);
+  return settlePendingClick(timer, now, doubleClickIntervalMs);
 }
 
 export function elapsedMs(timer: Timer, now: number): number {
