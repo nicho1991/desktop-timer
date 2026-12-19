@@ -25,6 +25,12 @@ Read `GLOSSARY.md` before naming domain concepts and `docs/adr/` before changing
 
 Window or input changes require real-input evidence before the PR opens: run `npm run smoke` on a real display (for example `DISPLAY=:0 npm run smoke`), not synthetic/CDP input alone, and walk install/launch → click → quit → relaunch, including tray/menu Quit and removal when touched. Put commands/results, a screenshot or GIF for visible UI, and known platform limits in the PR using `.github/PULL_REQUEST_TEMPLATE.md`. Briefs and reviews cover every user journey from the spec, including exit/removal; treat synthetic-only checks as insufficient proof of hit-testing. See `docs/agents/verification.md`.
 
+## Code comments
+
+- Default to self-explanatory code: convey intent through names, types, and structure, not narration.
+- Reserve comments for genuinely non-obvious constraints (platform, X11, Electron, or security), as at most one-line notes.
+- Reviewers must flag narrative, code-restating, or compensating comments as findings.
+
 ## Agent skills
 
 ### Issue tracker

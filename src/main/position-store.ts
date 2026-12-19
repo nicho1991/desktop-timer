@@ -11,18 +11,14 @@ function positionFilePath(): string {
   return path.join(app.getPath('userData'), POSITION_FILE_NAME);
 }
 
-/** Reads the remembered Position, or nothing when there is none to read. */
 export function readRememberedPosition(): Point | null {
   try {
     return parseRememberedPosition(readFileSync(positionFilePath(), 'utf8'));
   } catch {
-    // There is no remembered Position yet, or it cannot be read; the Default
-    // position applies.
     return null;
   }
 }
 
-/** Remembers where the Widget was left, writing only its Position. */
 export function rememberPosition(position: Point): void {
   try {
     const filePath = positionFilePath();

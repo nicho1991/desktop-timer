@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
-/** Reads the user's KDE configuration, or empty text when it is unavailable. */
 export function readKdeGlobals(): string {
   try {
     return readFileSync(path.join(homedir(), '.config', 'kdeglobals'), 'utf8');
@@ -11,10 +10,6 @@ export function readKdeGlobals(): string {
   }
 }
 
-/**
- * Reads the last value of a key in an INI group, or nothing when the group or
- * key is absent. Comments and lines outside the requested group are ignored.
- */
 export function readKdeGlobalsValue(
   text: string,
   wantedSection: string,

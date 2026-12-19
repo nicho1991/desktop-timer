@@ -27,7 +27,6 @@ function visibleShapeSize(status: TimerStatus): Size {
     : { width: IDLE_DIAMETER, height: IDLE_DIAMETER };
 }
 
-/** The bounds of the input window that covers exactly the visible Widget. */
 export function inputWindowBounds(windowBounds: Rectangle, status: TimerStatus): Rectangle {
   return windowBoundsAroundAnchorOf(anchorOfBounds(windowBounds), visibleShapeSize(status));
 }
@@ -41,7 +40,6 @@ function windowBoundsAroundAnchorOf(anchor: Point, size: Size): Rectangle {
   };
 }
 
-/** One rect per pixel row covering the rounded visible shape in window-local coordinates. */
 export function widgetShapeRects(status: TimerStatus): Rectangle[] {
   const size = visibleShapeSize(status);
   const radius = Math.min(size.width, size.height) / 2;
