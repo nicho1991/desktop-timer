@@ -26,7 +26,6 @@ if (widgetElement === null || elapsedLookup === null) {
 const widget: HTMLButtonElement = widgetElement;
 const elapsedElement: HTMLElement = elapsedLookup;
 
-// The default Accent applies until the KDE Accent arrives from the main process.
 document.documentElement.style.setProperty('--accent', DEFAULT_ACCENT_COLOR);
 
 let state: WidgetState = widgetState(idleTimer());
@@ -67,8 +66,6 @@ function schedule(): void {
   clearScheduledWork();
   const now = Date.now();
 
-  // A pending click can be settled while Running too (it closes the Reset
-  // window), so the pending-click check is scheduled alongside the Elapsed tick.
   if (state.timer.pendingClickInstant !== null) {
     const delay = Math.max(0, state.timer.pendingClickInstant + doubleClickIntervalMs - now);
     pendingClickTimeout = window.setTimeout(() => {
@@ -113,8 +110,6 @@ function pointerPoint(event: PointerInput): Point {
   return { x: event.screenX, y: event.screenY };
 }
 
-// Pointer input arrives from the click-through-safe input window, so the
-// gesture logic is driven by forwarded events rather than DOM pointer events.
 function handlePointerDown(event: PointerInput): void {
   if (event.button !== 0) {
     return;
@@ -123,8 +118,6 @@ function handlePointerDown(event: PointerInput): void {
     window.desktopTimer.setDragging(false);
   }
   pressedPointerId = event.pointerId;
-  // A press that never saw its release is dropped rather than left stuck in
-  // place.
   state = pressWidget(cancelPress(state), Date.now(), pointerPoint(event));
 }
 
@@ -186,13 +179,13 @@ async function initialise(): Promise<void> {
   try {
     applyAccentColor(await window.desktopTimer.getAccentColor());
   } catch {
-    // Keep the default Accent.
+    applyAccentColor(DEFAULT_ACCENT_COLOR);
   }
 
   try {
     doubleClickIntervalMs = await window.desktopTimer.getDoubleClickInterval();
   } catch {
-    // Keep the default double-click interval.
+    doubleClickIntervalMs = DEFAULT_DOUBLE_CLICK_INTERVAL_MS;
   }
 
   render(Date.now());

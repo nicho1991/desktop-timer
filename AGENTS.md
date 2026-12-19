@@ -21,6 +21,12 @@ The parent context is kept deliberately small. The parent routes, decides, and i
 
 Read `GLOSSARY.md` before naming domain concepts and `docs/adr/` before changing architecture or stack.
 
+## Code comments
+
+- Default to self-explanatory code: convey intent through names, types, and structure, not narration.
+- Reserve comments for genuinely non-obvious constraints (platform, X11, Electron, or security), as at most one-line notes.
+- Reviewers must flag narrative, code-restating, or compensating comments as findings.
+
 ## Agent skills
 
 ### Issue tracker

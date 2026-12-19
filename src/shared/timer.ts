@@ -43,7 +43,6 @@ export function clickTimer(
       return { ...settled, pendingClickInstant: clickInstant };
     }
 
-    // A second click inside the double-click window cancels the pending Start.
     return idleTimer();
   }
 
@@ -51,7 +50,6 @@ export function clickTimer(
     return { ...settled, pendingClickInstant: clickInstant };
   }
 
-  // A double-click while Running performs Reset.
   return idleTimer();
 }
 
@@ -125,21 +123,16 @@ export function releaseWidget(
 
   const released: WidgetState = { timer: state.timer, press: null };
 
-  // A drag never counts as a click, however quickly the pointer moved.
   if (press.isDragging) {
     return released;
   }
 
   const heldMs = now - press.pressInstant;
 
-  // A press-and-hold without moving is not a click.
   if (heldMs >= doubleClickIntervalMs) {
     return released;
   }
 
-  // The click instant is the press instant, so Start measures from when the
-  // click began rather than from the release or the end of the double-click
-  // window.
   return {
     timer: clickTimer(state.timer, press.pressInstant, doubleClickIntervalMs),
     press: null,
