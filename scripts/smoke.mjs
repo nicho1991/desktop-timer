@@ -584,16 +584,12 @@ async function waitForSnapshot(cdp, child, getLog, description, timeoutMs, accep
         `The application exited before ${description} (code ${String(child.exitCode)}): ${getLog()}`,
       );
     }
-    try {
-      const snapshot = await cdp.evaluate(SNAPSHOT_EXPRESSION);
-      if (snapshot !== null && snapshot !== undefined) {
-        lastSnapshot = snapshot;
-        if (accept(snapshot)) {
-          return snapshot;
-        }
+    const snapshot = await cdp.evaluate(SNAPSHOT_EXPRESSION).catch(() => null);
+    if (snapshot !== null && snapshot !== undefined) {
+      lastSnapshot = snapshot;
+      if (accept(snapshot)) {
+        return snapshot;
       }
-    } catch {
-      // The page target may not be ready for evaluation yet.
     }
     await delay(50);
   }
@@ -706,7 +702,7 @@ async function reapElectronProcesses() {
     try {
       process.kill(pid, 'SIGKILL');
     } catch {
-      // The process is already gone.
+      continue;
     }
   }
   if (pids.length > 0) {
@@ -862,8 +858,6 @@ try {
   assert.ok(snapshot.csp.includes("style-src 'self'"));
   ran('Idle Widget geometry, Surface, Accent, bridge surface, and CSP');
 
-  // The unmanaged Linux window keeps the Widget above fullscreen windows, on
-  // every desktop, and out of the taskbar and window switcher.
   const managedNames = managedWindowNames();
   assert.ok(
     !managedNames.some((name) => name.includes('Desktop Timer')),
@@ -877,13 +871,9 @@ try {
     'The renderer should read the configured double-click interval',
   );
 
-  // The tray icon registers with the Plasma StatusNotifierItem watcher.
   const trayItem = await waitForNewDesktopTimerTrayItem(trayItemsBefore, 5000);
   ran('tray icon registered with the Plasma StatusNotifierItem watcher');
 
-  // A normal overlapping window raised above the Widget must not steal the
-  // click, and a click on the transparent padding must pass through to the
-  // window beneath instead of performing Start.
   const paddingSnapshot = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   await x11.send(
     `beneath ${String(paddingSnapshot.screenX)} ${String(paddingSnapshot.screenY)} ${String(paddingSnapshot.innerWidth)} ${String(paddingSnapshot.innerHeight)}`,
@@ -961,7 +951,6 @@ try {
   await delay(300);
   ran('Widget click and double-click Reset over a raised normal window');
 
-  // Press-and-hold-and-drag moves the Widget while Idle without performing Start.
   const idleBeforeDrag = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   await pressAt(cdp, idleBeforeDrag.widget.centreX, idleBeforeDrag.widget.centreY);
   await delay(500);
@@ -986,7 +975,6 @@ try {
   assert.equal(afterIdleDrag.state, 'idle', 'Dragging while Idle should never perform Start');
   assert.equal(afterIdleDrag.elapsed.text, '');
 
-  // A quick press-move-release is a Drag: it moves the Widget and never Start.
   const quickDragBefore = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   await pressAt(cdp, quickDragBefore.widget.centreX, quickDragBefore.widget.centreY);
   await delay(60);
@@ -1008,7 +996,6 @@ try {
   assert.equal(afterQuickDrag.state, 'idle', 'A quick press-move-release should never Start');
   assert.equal(afterQuickDrag.elapsed.text, '');
 
-  // Pressing and holding without moving does nothing while Idle.
   await pressAt(cdp, afterQuickDrag.widget.centreX, afterQuickDrag.widget.centreY);
   await delay(500);
   await releaseAt();
@@ -1018,7 +1005,6 @@ try {
   assert.equal(afterIdlePressHold.elapsed.text, '');
   ran('Idle Drag, quick Drag, Hold, and single-click Start');
 
-  // A single click while Idle performs Start once the double-click interval has elapsed.
   await clickAt(cdp, afterIdlePressHold.widget.centreX, afterIdlePressHold.widget.centreY);
   const running = await waitForSnapshot(
     cdp,
@@ -1097,7 +1083,6 @@ try {
   const initialSeconds = parseElapsedSeconds(running.elapsed.text);
   assert.ok(initialSeconds !== null, `Expected H:MM:SS Elapsed, got ${running.elapsed.text}`);
 
-  // Elapsed advances by wall-clock time.
   const ticked = await waitForSnapshot(
     cdp,
     firstChild,
@@ -1113,7 +1098,6 @@ try {
   assert.ok(tickedSeconds !== null && tickedSeconds > initialSeconds);
   ran('Running Capsule geometry, fixed Anchor, and wall-clock Elapsed');
 
-  // A single click while Running does nothing.
   await clickAt(cdp, running.widget.centreX, running.widget.centreY);
   await delay(600);
   const afterRunningClick = await cdp.evaluate(SNAPSHOT_EXPRESSION);
@@ -1125,7 +1109,6 @@ try {
   );
   assert.ok(Math.abs(afterRunningClick.widget.width - 152) <= 0.5);
 
-  // Press-and-hold without moving leaves the Running Timer unchanged.
   await pressAt(cdp, afterRunningClick.widget.centreX, afterRunningClick.widget.centreY);
   await delay(doubleClickIntervalMs + 250);
   await releaseAt();
@@ -1139,7 +1122,6 @@ try {
   );
   assert.ok(Math.abs(afterHold.widget.width - 152) <= 0.5);
 
-  // Press-and-hold-and-drag moves the Widget while Running and keeps it Running.
   const runningBeforeDrag = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   const runningDragX = runningBeforeDrag.widget.centreX - 30;
   const runningDragY = runningBeforeDrag.widget.centreY + 20;
@@ -1171,7 +1153,6 @@ try {
     'Elapsed should stay live after a Drag while Running',
   );
 
-  // Pressing and holding without moving does nothing while Running.
   await pressAt(cdp, afterRunningDrag.widget.centreX, afterRunningDrag.widget.centreY);
   await delay(500);
   await releaseAt();
@@ -1182,7 +1163,6 @@ try {
   assert.equal(afterRunningHold.screenY, afterRunningDrag.screenY);
   ran('Running single click, Hold, and Drag gestures');
 
-  // The reduced-motion preference suppresses the expansion and pulse animations.
   await cdp.send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
   });
@@ -1198,7 +1178,6 @@ try {
   await cdp.send('Emulation.setEmulatedMedia', { features: [] });
   ran('reduced-motion preference');
 
-  // A double-click while Running performs Reset back to the Idle Circle.
   const beforeReset = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   await clickAt(cdp, beforeReset.widget.centreX, beforeReset.widget.centreY);
   await delay(60);
@@ -1247,7 +1226,6 @@ try {
     `Reset should contract the Capsule around its fixed Anchor vertically (${String(beforeResetAnchorY)} -> ${String(resetAnchorY)})`,
   );
 
-  // A double-click while Idle does nothing and never triggers Start.
   await clickAt(cdp, reset.widget.centreX, reset.widget.centreY);
   await delay(60);
   await clickAt(cdp, reset.widget.centreX, reset.widget.centreY);
@@ -1261,7 +1239,6 @@ try {
   );
   assert.ok(Math.abs(afterIdleDoubleClick.innerWidth - 136) <= 4);
 
-  // A press-and-hold while Idle does nothing either.
   await pressAt(cdp, reset.widget.centreX, reset.widget.centreY);
   await delay(doubleClickIntervalMs + 250);
   await releaseAt();
@@ -1275,7 +1252,6 @@ try {
   );
   ran('double-click Reset and Idle double-click/Hold');
 
-  // Starting again after Reset measures Elapsed from zero.
   await clickAt(cdp, reset.widget.centreX, reset.widget.centreY);
   const restarted = await waitForSnapshot(
     cdp,
@@ -1333,8 +1309,6 @@ try {
   );
   ran('second launch ignored without a second Widget');
 
-  // The moved Position is remembered as JSON in the per-user data directory, and
-  // only the Position is written there.
   const quitAnchorX = restarted.screenX + restarted.widget.centreX;
   const quitAnchorY = restarted.screenY + restarted.widget.centreY;
   const rememberedDocument = JSON.parse(readFileSync(positionFilePath, 'utf8'));
@@ -1350,9 +1324,6 @@ try {
   );
   ran('Position persistence in position.json');
 
-  // Quitting from the tray menu while Running exits cleanly, removes the tray
-  // icon, and launching again restores the remembered Position while always
-  // leaving the Timer Idle with Elapsed at zero.
   const defaultAnchorX = snapshot.screenX + snapshot.widget.centreX;
   const defaultAnchorY = snapshot.screenY + snapshot.widget.centreY;
   activateTrayQuit(trayItem);
@@ -1432,7 +1403,6 @@ try {
   const relaunchedTrayItem = await waitForNewDesktopTimerTrayItem(trayItemsBeforeRelaunch, 5000);
   ran('tray icon re-registered after relaunch');
 
-  // Right-clicking the Widget opens its menu, and choosing Quit exits cleanly.
   await clickAt(relaunchCdp, restored.widget.centreX, restored.widget.centreY, 3);
   await delay(400);
   const idleInputOrigin = {
@@ -1474,11 +1444,7 @@ try {
     await stopProcess(relaunchedChild);
     await reapElectronProcesses();
     if (x11 !== undefined) {
-      try {
-        await x11.send('quit');
-      } catch {
-        // The helper is already gone.
-      }
+      await x11.send('quit').catch(() => undefined);
       await stopProcess(x11.child);
     }
   } finally {

@@ -13,6 +13,7 @@ The parent context is kept deliberately small. The parent routes, decides, and i
 
 ## Git flow
 
+- Before creating a branch or worktree for a ticket, run the pre-flight acceptance check against the integration branch (see `docs/agents/issue-tracker.md`). If every acceptance criterion is already satisfied, close the ticket with commands/evidence and skip the branch and merger; treat a verified no-op as completed, not blocked.
 - Never commit to or push `main` directly; local hooks block it. Work on a feature branch and open a pull request.
 - Never merge a pull request or enable auto-merge unless the user explicitly tells you to merge it. Opening the PR ends the task: report its URL and stop. This applies however small the change.
 - Merge only when the user asks for that specific merge.
@@ -20,6 +21,16 @@ The parent context is kept deliberately small. The parent routes, decides, and i
 ## Domain and decisions
 
 Read `GLOSSARY.md` before naming domain concepts and `docs/adr/` before changing architecture or stack.
+
+## UI verification
+
+Window or input changes require real-input evidence before the PR opens: run `npm run smoke` on a real display (for example `DISPLAY=:0 npm run smoke`), not synthetic/CDP input alone, and walk install/launch → click → quit → relaunch, including tray/menu Quit and removal when touched. Put commands/results, a screenshot or GIF for visible UI, and known platform limits in the PR using `.github/PULL_REQUEST_TEMPLATE.md`. Briefs and reviews cover every user journey from the spec, including exit/removal; treat synthetic-only checks as insufficient proof of hit-testing. See `docs/agents/verification.md`.
+
+## Code comments
+
+- Default to self-explanatory code: convey intent through names, types, and structure, not narration.
+- Reserve comments for genuinely non-obvious constraints (platform, X11, Electron, or security), as at most one-line notes.
+- Reviewers must flag narrative, code-restating, or compensating comments as findings.
 
 ## Agent skills
 

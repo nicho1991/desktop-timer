@@ -18,6 +18,33 @@ Infer the repo from `git remote -v`; `gh` does this automatically when run insid
 
 File issues only into the user's own repo. Never file into `mattpocock/skills` (the repo these skills come from) unless the user owns it. In a fork, `gh` can default to the upstream parent, so before the first `gh issue create` of a session, check the target with `gh repo view --json nameWithOwner` and confirm it with the user if it is not their repo.
 
+## Pre-flight acceptance check
+
+Before creating a branch or worktree for a ticket - in the ticket/implement-spec workflow and in orchestration - verify **every acceptance criterion** against the integration branch (the branch the work would merge into, e.g. `retro/2026-12-19`). Do not assume an open or `ready-for-agent` ticket still needs code.
+
+1. Read the ticket with `gh issue view <n>` and list its acceptance criteria.
+2. On the integration branch, inspect the implementation and run the relevant existing checks and tests. Use concrete commands, for example `git log --oneline <integration-branch>`, `npm run check`, and targeted `grep` or test runs for the modules the criteria name.
+3. Record the commands and their results as evidence.
+
+Then:
+
+- **Any criterion is unmet** - create the branch/worktree and implement as usual.
+- **Every criterion is already satisfied** - this is a verified no-op:
+  - Do not create a branch or worktree.
+  - Do not open a PR and do not dispatch the merger.
+  - Comment on the issue with the criterion-by-criterion evidence (paths, test names, commands run, commit SHA) and close it.
+  - Orchestration treats the ticket as **completed** (verified no-op), not blocked or failed, and reports the issue number and evidence summary.
+
+### Example: #9
+
+Ticket #9 (`KDE system settings: Accent and double-click interval`) was created even though #4/#5 had already implemented that behavior on the integration branch. Pre-flight would have found every criterion satisfied:
+
+- `src/main/accent-color.ts` and `tests/accent-color.test.ts` cover hex, short-hex, and `R,G,B` **Accent** parsing with the `#3daee9` fallback.
+- `src/main/double-click-interval.ts` and `tests/double-click-interval.test.ts` cover `DoubleClickInterval` defaulting to 400 ms, and the interval drives the double-click window, delayed **Start**, and the **Hold** threshold.
+- Integration checks passed at the time (158 tests, build, smoke), and the closing comment on #9 records that evidence.
+
+Because all criteria were met, #9 should have been commented with that evidence and closed without creating a branch/worktree, making zero commits, and stalling the merger with "STATUS: BLOCKED - nothing to merge". The closing comment on #9 is the model for the evidence comment.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
