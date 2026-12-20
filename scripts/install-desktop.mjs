@@ -4,7 +4,6 @@ import path from 'node:path';
 
 import {
   APP_NAME,
-  ICON_NAME,
   OZONE_PLATFORM_SWITCH,
   STARTUP_WM_CLASS,
   desktopEntryPaths,
@@ -25,7 +24,7 @@ function localElectronBinary() {
   return electronBinary;
 }
 
-function desktopEntry(electronBinary) {
+function desktopEntry(electronBinary, iconPath) {
   const exec = [
     escapeExecArgument(electronBinary),
     OZONE_PLATFORM_SWITCH,
@@ -39,7 +38,10 @@ function desktopEntry(electronBinary) {
     `Name=${APP_NAME}`,
     'Comment=Always-on-top desktop Widget that tracks how long you have been sitting.',
     `Exec=${exec}`,
-    `Icon=${ICON_NAME}`,
+    // An absolute icon path makes KDE read the installed SVG directly, so a running
+    // plasmashell picks the icon up without restarting and without relying on its
+    // in-memory icon theme directory cache for the icon name.
+    `Icon=${iconPath}`,
     'Terminal=false',
     'Categories=Utility;',
     'StartupNotify=false',
@@ -54,7 +56,7 @@ function main() {
     throw new Error(`The application icon is missing: ${paths.iconSource}`);
   }
   mkdirSync(path.dirname(paths.entry), { recursive: true });
-  writeFileSync(paths.entry, desktopEntry(localElectronBinary()), 'utf8');
+  writeFileSync(paths.entry, desktopEntry(localElectronBinary(), paths.icon), 'utf8');
   mkdirSync(path.dirname(paths.icon), { recursive: true });
   copyFileSync(paths.iconSource, paths.icon);
   if (!validateDesktopEntry(paths.entry)) {

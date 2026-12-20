@@ -32,6 +32,13 @@ describe('domain documentation', () => {
     expect(readme).toContain('legible on light and dark Plasma panels');
   });
 
+  it('documents that the launcher entry references the installed icon file by absolute path', () => {
+    const readme = read('README.md');
+
+    expect(readme).toMatch(/absolute path[^.]*icon|icon[^.]*by absolute path/i);
+    expect(readme).toMatch(/without a restart|without restarting/i);
+  });
+
   it('records the input shield and tray override in ADR-0002', () => {
     expect(existsSync(path.join(rootDir, adrPath))).toBe(true);
     const adr = read(adrPath);

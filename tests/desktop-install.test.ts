@@ -114,7 +114,7 @@ describe('install-desktop', () => {
     expect(lines).toContain('[Desktop Entry]');
     expect(lines).toContain('Type=Application');
     expect(lines).toContain('Name=Desktop Timer');
-    expect(lines).toContain(`Icon=${ICON_NAME}`);
+    expect(lines).toContain(`Icon=${iconPath(user)}`);
     expect(lines).toContain('Terminal=false');
     expect(lines).toContain('Categories=Utility;');
     expect(lines).toContain('StartupWMClass=Desktop Timer');
@@ -160,7 +160,7 @@ describe('install-desktop', () => {
     expect(svg).not.toContain('href');
   });
 
-  it('uses an icon name that KDE icon lookup resolves to the installed icon file', (context) => {
+  it('points the launcher entry at the installed icon file instead of an icon theme name', () => {
     const user = userEnvironment();
 
     const result = runDesktopScript('install-desktop', user.env);
@@ -169,10 +169,40 @@ describe('install-desktop', () => {
     const iconLine = readFileSync(desktopEntryPath(user), 'utf8')
       .split('\n')
       .find((line) => line.startsWith('Icon='));
-    expect(iconLine).toBe(`Icon=${ICON_NAME}`);
+    const installedIcon = iconPath(user);
+    expect(iconLine).toBe(`Icon=${installedIcon}`);
+    expect(iconLine).not.toBe(`Icon=${ICON_NAME}`);
+    expect(path.isAbsolute(installedIcon)).toBe(true);
+    expect(existsSync(installedIcon)).toBe(true);
+    const sourceIcon = path.join(rootDir, 'assets', `${ICON_NAME}.svg`);
+    expect(readFileSync(installedIcon, 'utf8')).toBe(readFileSync(sourceIcon, 'utf8'));
+  });
+
+  it('keeps the installed icon inside the sandbox XDG_DATA_HOME so the live home is untouched', () => {
+    const user = userEnvironment();
+
+    const result = runDesktopScript('install-desktop', user.env);
+
+    expect(result.status).toBe(0);
+    const iconLine = readFileSync(desktopEntryPath(user), 'utf8')
+      .split('\n')
+      .find((line) => line.startsWith('Icon='));
+    const referencedIcon = (iconLine ?? '').replace(/^Icon=/, '');
+    expect(referencedIcon).not.toBe('');
+    expect(path.resolve(referencedIcon).startsWith(user.xdgDataHome)).toBe(true);
+    expect(existsSync(referencedIcon)).toBe(true);
+    expect(referencedIcon).toBe(iconPath(user));
+  });
+
+  it('resolves the absolute installed icon path with kiconfinder6', (context) => {
+    const user = userEnvironment();
+
+    const result = runDesktopScript('install-desktop', user.env);
+
+    expect(result.status).toBe(0);
     const installedIcon = iconPath(user);
     expect(existsSync(installedIcon)).toBe(true);
-    const lookup = spawnSync('kiconfinder6', [ICON_NAME], {
+    const lookup = spawnSync('kiconfinder6', [installedIcon], {
       env: {
         PATH: process.env['PATH'],
         HOME: user.home,
@@ -189,6 +219,24 @@ describe('install-desktop', () => {
     }
     expect(lookup.error).toBeUndefined();
     expect(lookup.stdout.trim()).toBe(installedIcon);
+  });
+
+  it('writes an entry the real desktop-file-validate accepts with an absolute Icon path', (context) => {
+    const user = userEnvironment();
+
+    const result = runDesktopScript('install-desktop', user.env);
+
+    expect(result.status).toBe(0);
+    const validate = spawnSync('desktop-file-validate', [desktopEntryPath(user)], {
+      encoding: 'utf8',
+    });
+    if ((validate.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
+      context.skip();
+      return;
+    }
+    expect(validate.error).toBeUndefined();
+    expect(`${validate.stdout}${validate.stderr}`).toBe('');
+    expect(validate.status).toBe(0);
   });
 
   it('validates the desktop entry when desktop-file-validate is available', () => {
