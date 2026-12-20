@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -13,6 +13,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const rootDir = process.cwd();
+const PLASMA_SHELL_UNIT = 'plasma-plasmashell.service';
+const PLASMA_RESTART_COMMAND = `systemctl --user restart ${PLASMA_SHELL_UNIT}`;
 
 interface UserEnvironment {
   readonly root: string;
@@ -110,6 +112,63 @@ function addExecutable(user: UserEnvironment, name: string, script: string): str
   writeFileSync(toolPath, `#!/bin/sh\n${script}\n`, 'utf8');
   chmodSync(toolPath, 0o755);
   return toolPath;
+}
+
+function addFakeSystemctl(user: UserEnvironment, restartExit = 0): string {
+  const logPath = path.join(user.root, 'systemctl.log');
+  addExecutable(
+    user,
+    'systemctl',
+    [
+      `printf '%s\\n' "$*" >> '${logPath}'`,
+      'if [ "$2" = "is-active" ]; then',
+      '  echo active',
+      '  exit 0',
+      'fi',
+      `exit ${String(restartExit)}`,
+    ].join('\n'),
+  );
+  return logPath;
+}
+
+const sleepBuffer = new Int32Array(new SharedArrayBuffer(4));
+
+function sleep(ms: number): void {
+  Atomics.wait(sleepBuffer, 0, 0, ms);
+}
+
+function startFakePlasmaShell(env: NodeJS.ProcessEnv): number {
+  const child = spawn(
+    '/bin/sh',
+    ['-c', 'echo plasmashell > /proc/self/comm; while read _; do :; done'],
+    {
+      env,
+      stdio: ['pipe', 'ignore', 'ignore'],
+    },
+  );
+  cleanups.push(() => {
+    child.kill('SIGKILL');
+  });
+  const pid = child.pid;
+  if (pid === undefined) {
+    throw new Error('Could not start the fake plasmashell process.');
+  }
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline) {
+    try {
+      if (readFileSync(`/proc/${String(pid)}/comm`, 'utf8').trim() === 'plasmashell') {
+        return pid;
+      }
+    } catch {
+      // The process name is not readable yet.
+    }
+    sleep(10);
+  }
+  throw new Error('The fake plasmashell process never reported its name.');
+}
+
+function readLog(logPath: string): string {
+  return existsSync(logPath) ? readFileSync(logPath, 'utf8') : '';
 }
 
 describe('install-desktop', () => {
@@ -327,6 +386,92 @@ describe('install-desktop', () => {
     expect(existsSync(desktopEntryPath(user))).toBe(true);
     expect(existsSync(iconPath(user))).toBe(true);
   });
+
+  it.skipIf(process.platform !== 'linux')(
+    'restarts a Plasma shell that started before the icon directory existed',
+    () => {
+      const user = userEnvironment();
+      const logPath = addFakeSystemctl(user);
+      startFakePlasmaShell(user.env);
+
+      const result = runDesktopScript('install-desktop', user.env);
+
+      expect(result.status).toBe(0);
+      expect(result.output).toMatch(/restarted the running Plasma shell/i);
+      const log = readLog(logPath);
+      expect(log).toContain(`--user is-active ${PLASMA_SHELL_UNIT}`);
+      expect(log).toContain(`--user restart ${PLASMA_SHELL_UNIT}`);
+      expect(existsSync(desktopEntryPath(user))).toBe(true);
+      expect(existsSync(iconPath(user))).toBe(true);
+    },
+  );
+
+  it.skipIf(process.platform !== 'linux')(
+    'leaves a steady-state Plasma shell running when the icon directory already existed',
+    () => {
+      const user = userEnvironment();
+      const firstInstall = runDesktopScript('install-desktop', user.env);
+      expect(firstInstall.status).toBe(0);
+      // /proc/stat btime has second precision, so wait past the skew before starting the shell.
+      sleep(1200);
+      startFakePlasmaShell(user.env);
+      const logPath = addFakeSystemctl(user);
+
+      const result = runDesktopScript('install-desktop', user.env);
+
+      expect(result.status).toBe(0);
+      expect(readLog(logPath)).toBe('');
+      expect(result.output).not.toMatch(/restarted the running Plasma shell/i);
+    },
+  );
+
+  it.skipIf(process.platform !== 'linux')(
+    'does not restart a Plasma shell that reads a different data home',
+    () => {
+      const user = userEnvironment();
+      const otherDataHome = path.join(user.root, 'other-data');
+      const logPath = addFakeSystemctl(user);
+      startFakePlasmaShell({ ...user.env, XDG_DATA_HOME: otherDataHome });
+
+      const result = runDesktopScript('install-desktop', user.env);
+
+      expect(result.status).toBe(0);
+      expect(readLog(logPath)).toBe('');
+      expect(result.output).not.toMatch(/restarted the running Plasma shell/i);
+      expect(existsSync(iconPath(user))).toBe(true);
+    },
+  );
+
+  it.skipIf(process.platform !== 'linux')(
+    'keeps the install successful and prints the manual restart command when systemctl is absent',
+    () => {
+      const user = userEnvironment();
+      startFakePlasmaShell(user.env);
+
+      const result = runDesktopScript('install-desktop', user.env);
+
+      expect(result.status).toBe(0);
+      expect(result.output).toContain(PLASMA_RESTART_COMMAND);
+      expect(existsSync(desktopEntryPath(user))).toBe(true);
+      expect(existsSync(iconPath(user))).toBe(true);
+    },
+  );
+
+  it.skipIf(process.platform !== 'linux')(
+    'keeps the install successful and prints the manual restart command when the restart fails',
+    () => {
+      const user = userEnvironment();
+      const logPath = addFakeSystemctl(user, 1);
+      startFakePlasmaShell(user.env);
+
+      const result = runDesktopScript('install-desktop', user.env);
+
+      expect(result.status).toBe(0);
+      expect(result.output).toContain(PLASMA_RESTART_COMMAND);
+      expect(readLog(logPath)).toContain(`--user restart ${PLASMA_SHELL_UNIT}`);
+      expect(existsSync(iconPath(user))).toBe(true);
+    },
+  );
 });
 
 describe('uninstall-desktop', () => {
@@ -394,4 +539,22 @@ describe('uninstall-desktop', () => {
     expect(existsSync(legacyIcon)).toBe(false);
     expect(readFileSync(logPath, 'utf8')).toContain(iconCacheDir(user));
   });
+
+  it.skipIf(process.platform !== 'linux')(
+    'never restarts the Plasma shell when uninstalling',
+    () => {
+      const user = userEnvironment();
+      const install = runDesktopScript('install-desktop', user.env);
+      expect(install.status).toBe(0);
+      const logPath = addFakeSystemctl(user);
+      startFakePlasmaShell(user.env);
+
+      const result = runDesktopScript('uninstall-desktop', user.env);
+
+      expect(result.status).toBe(0);
+      expect(readLog(logPath)).toBe('');
+      expect(existsSync(desktopEntryPath(user))).toBe(false);
+      expect(existsSync(iconPath(user))).toBe(false);
+    },
+  );
 });

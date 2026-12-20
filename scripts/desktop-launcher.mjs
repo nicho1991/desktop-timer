@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
@@ -112,4 +113,146 @@ export function refreshGtkIconCache() {
     return;
   }
   console.log('Refreshed the GTK icon cache with gtk-update-icon-cache.');
+}
+
+export const PLASMA_SHELL_UNIT = 'plasma-plasmashell.service';
+// USER_HZ is fixed at 100 by the Linux ABI.
+const LINUX_PROCESS_TICKS_PER_SECOND = 100;
+
+function readBootTimeSeconds(procRoot) {
+  try {
+    const match = /^btime (\d+)$/m.exec(readFileSync(path.join(procRoot, 'stat'), 'utf8'));
+    return match === null ? null : Number(match[1]);
+  } catch {
+    return null;
+  }
+}
+
+function readProcessStartMs(procRoot, pid, bootSeconds) {
+  try {
+    const stat = readFileSync(path.join(procRoot, pid, 'stat'), 'utf8');
+    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    const startTicks = Number(fields[19]);
+    if (!Number.isFinite(startTicks)) {
+      return null;
+    }
+    return bootSeconds * 1000 + (startTicks * 1000) / LINUX_PROCESS_TICKS_PER_SECOND;
+  } catch {
+    return null;
+  }
+}
+
+function readProcessDataHome(procRoot, pid, systemHome) {
+  try {
+    const environ = readFileSync(path.join(procRoot, pid, 'environ'), 'utf8').split('\0');
+    const read = (key) => {
+      const entry = environ.find((variable) => variable.startsWith(`${key}=`));
+      const value = entry?.slice(key.length + 1) ?? '';
+      return value.length > 0 ? value : null;
+    };
+    const configured = read('XDG_DATA_HOME');
+    if (configured !== null) {
+      return configured;
+    }
+    const home = read('HOME') ?? systemHome;
+    return home === null ? null : path.join(home, '.local', 'share');
+  } catch {
+    return null;
+  }
+}
+
+function listPlasmaShells(procRoot, dataHome) {
+  const bootSeconds = readBootTimeSeconds(procRoot);
+  if (bootSeconds === null) {
+    return [];
+  }
+  let pids;
+  try {
+    pids = readdirSync(procRoot).filter((entry) => /^\d+$/.test(entry));
+  } catch {
+    return [];
+  }
+  const shells = [];
+  for (const pid of pids) {
+    try {
+      if (readFileSync(path.join(procRoot, pid, 'comm'), 'utf8').trim() !== 'plasmashell') {
+        continue;
+      }
+      if (statSync(path.join(procRoot, pid)).uid !== process.getuid?.()) {
+        continue;
+      }
+    } catch {
+      continue;
+    }
+    const startMs = readProcessStartMs(procRoot, pid, bootSeconds);
+    if (startMs !== null && readProcessDataHome(procRoot, pid, homedir()) === dataHome) {
+      shells.push(startMs);
+    }
+  }
+  return shells;
+}
+
+function iconDirectoryCreatedMs(iconDir, existedBefore) {
+  try {
+    const stats = statSync(iconDir);
+    if (stats.birthtimeMs > 0) {
+      return stats.birthtimeMs;
+    }
+  } catch {
+    return null;
+  }
+  return existedBefore ? null : Date.now();
+}
+
+function restartPlasmaShell(env) {
+  const active = spawnSync('systemctl', ['--user', 'is-active', PLASMA_SHELL_UNIT], {
+    encoding: 'utf8',
+    env,
+    timeout: 10000,
+  });
+  if (active.error !== undefined || active.stdout.trim() !== 'active') {
+    return 'unavailable';
+  }
+  const restart = spawnSync('systemctl', ['--user', 'restart', PLASMA_SHELL_UNIT], {
+    stdio: 'ignore',
+    env,
+    timeout: 20000,
+  });
+  return restart.error === undefined && restart.status === 0 ? 'restarted' : 'failed';
+}
+
+// KIconLoader caches the hicolor subdirectory list, so a running shell misses new icon dirs.
+export function refreshPlasmaShellIconCache({
+  iconDir,
+  existedBefore,
+  dataHome,
+  env = process.env,
+  platform = process.platform,
+  procRoot = '/proc',
+}) {
+  if (platform !== 'linux') {
+    return 'unsupported';
+  }
+  const shells = listPlasmaShells(procRoot, dataHome);
+  if (shells.length === 0) {
+    return 'not-needed';
+  }
+  const createdMs = iconDirectoryCreatedMs(iconDir, existedBefore);
+  if (createdMs === null) {
+    return 'unknown';
+  }
+  if (!shells.some((startMs) => startMs < createdMs)) {
+    return 'not-needed';
+  }
+  return restartPlasmaShell(env);
+}
+
+export function plasmaShellRefreshNotice(status) {
+  if (status === 'restarted') {
+    return 'Restarted the running Plasma shell so it scans the new icon directory.';
+  }
+  if (status === 'failed' || status === 'unavailable') {
+    return `Running Plasma shell predates the icon directory; restart it to see the icon: systemctl --user restart ${PLASMA_SHELL_UNIT}`;
+  }
+  return null;
 }
