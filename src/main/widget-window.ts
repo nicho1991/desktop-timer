@@ -98,7 +98,7 @@ export function createWidgetWindow(rememberedPosition: Point | null): WidgetWind
   let readyToShow = false;
   let rendererReady = false;
   let inputReady = false;
-  let showRequested = true;
+  let showPending = true;
   let dragStartPosition: Point | null = null;
   let timerStatus: TimerStatus = 'idle';
 
@@ -152,10 +152,10 @@ export function createWidgetWindow(rememberedPosition: Point | null): WidgetWind
   syncInputWindow();
 
   const showWhenReady = (): void => {
-    if (!showRequested || !readyToShow || !rendererReady || !inputReady) {
+    if (!showPending || !readyToShow || !rendererReady || !inputReady) {
       return;
     }
-    showRequested = false;
+    showPending = false;
     if (!visual.isDestroyed()) {
       visual.showInactive();
     }
@@ -312,7 +312,7 @@ export function createWidgetWindow(rememberedPosition: Point | null): WidgetWind
     visual,
     input,
     show(): void {
-      showRequested = true;
+      showPending = true;
       showWhenReady();
     },
   };

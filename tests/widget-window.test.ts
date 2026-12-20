@@ -20,14 +20,21 @@ const harness = vi.hoisted(() => {
     height: number;
   }
 
-  class FakeWebContents {
-    readonly sent: { channel: string; payload: unknown }[] = [];
-    readonly listeners = new Map<string, Listener[]>();
-    readonly calls: string[] = [];
+  interface FakeWindowOptions extends FakeBounds {
+    focusable?: boolean;
+  }
 
-    setWindowOpenHandler(): void {
-      this.calls.push('setWindowOpenHandler');
-    }
+  const ipcListeners = new Map<string, Listener[]>();
+  let created = 0;
+
+  const noop = (): void => {
+    // Electron setup API the tests do not observe.
+  };
+
+  class FakeWebContents {
+    readonly listeners = new Map<string, Listener[]>();
+
+    setWindowOpenHandler = noop;
 
     on(name: string, listener: Listener): void {
       this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener]);
@@ -37,46 +44,41 @@ const harness = vi.hoisted(() => {
       this.on(name, listener);
     }
 
-    send(channel: string, payload: unknown): void {
-      this.sent.push({ channel, payload });
-    }
+    send = noop;
   }
 
   class FakeWindow {
     bounds: FakeBounds;
+    readonly options: FakeWindowOptions;
+    readonly creationIndex: number;
     readonly webContents = new FakeWebContents();
     readonly listeners = new Map<string, Listener[]>();
     readonly shapes: FakeBounds[][] = [];
     readonly boundsWrites: FakeBounds[] = [];
-    readonly calls: string[] = [];
-    readonly ignoredMouseEvents: boolean[] = [];
+    ignoresMouseEvents = false;
+    visibleOnAllWorkspaces = false;
     shows = 0;
     destroyed = false;
 
-    constructor(options: FakeBounds) {
+    constructor(options: FakeWindowOptions) {
+      this.options = { ...options };
       this.bounds = {
         x: options.x,
         y: options.y,
         width: options.width,
         height: options.height,
       };
-      instances.push(this);
+      this.creationIndex = ++created;
     }
 
-    setMenuBarVisibility(): void {
-      this.calls.push('setMenuBarVisibility');
-    }
-    setAlwaysOnTop(): void {
-      this.calls.push('setAlwaysOnTop');
-    }
-    setSkipTaskbar(): void {
-      this.calls.push('setSkipTaskbar');
-    }
-    setVisibleOnAllWorkspaces(): void {
-      this.calls.push('setVisibleOnAllWorkspaces');
+    setMenuBarVisibility = noop;
+    setAlwaysOnTop = noop;
+    setSkipTaskbar = noop;
+    setVisibleOnAllWorkspaces(visible: boolean): void {
+      this.visibleOnAllWorkspaces = visible;
     }
     setIgnoreMouseEvents(ignore: boolean): void {
-      this.ignoredMouseEvents.push(ignore);
+      this.ignoresMouseEvents = ignore;
     }
     loadFile(): Promise<void> {
       return Promise.resolve();
@@ -113,9 +115,6 @@ const harness = vi.hoisted(() => {
     }
   }
 
-  const instances: FakeWindow[] = [];
-  const ipcListeners = new Map<string, Listener[]>();
-
   const display = {
     bounds: { x: 0, y: 0, width: 1920, height: 1080 },
     workArea: { x: 0, y: 0, width: 1920, height: 1080 },
@@ -147,7 +146,12 @@ const harness = vi.hoisted(() => {
     }
   }
 
-  return { FakeWindow, instances, electronMock, emit };
+  function reset(): void {
+    ipcListeners.clear();
+    created = 0;
+  }
+
+  return { FakeWindow, electronMock, emit, reset };
 });
 
 vi.mock('electron', () => harness.electronMock);
@@ -159,7 +163,6 @@ interface Launched {
 }
 
 function launch(): Launched {
-  harness.instances.length = 0;
   return createWidgetWindow(null) as unknown as Launched;
 }
 
@@ -178,6 +181,7 @@ function dragMove(launched: Launched, dx: number, dy: number): void {
 }
 
 beforeEach(() => {
+  harness.reset();
   mocks.rememberPosition.mockClear();
 });
 
@@ -208,6 +212,22 @@ describe('createWidgetWindow show', () => {
     expect(launched.input.shows).toBe(1);
   });
 
+  it('keeps both windows hidden while the renderer is not ready, then shows both inactive', () => {
+    const launched = launch();
+
+    launched.visual.emit('ready-to-show');
+    launched.input.webContents.listeners.get('did-finish-load')?.[0]?.({}, undefined);
+    launched.show();
+
+    expect(launched.visual.shows).toBe(0);
+    expect(launched.input.shows).toBe(0);
+
+    harness.emit(IPC_CHANNELS.rendererReady, launched.visual.webContents);
+
+    expect(launched.visual.shows).toBe(1);
+    expect(launched.input.shows).toBe(1);
+  });
+
   it('re-shows both windows after the pair is already shown, without changing bounds or shape', () => {
     const launched = launch();
     readyAll(launched);
@@ -229,10 +249,18 @@ describe('createWidgetWindow ADR-0002 windows', () => {
   it('keeps the Visual window click-through while the Input window takes pointer input', () => {
     const launched = launch();
 
-    expect(launched.visual.ignoredMouseEvents).toEqual([true]);
-    expect(launched.input.ignoredMouseEvents).toEqual([]);
-    expect(launched.visual.calls).toContain('setVisibleOnAllWorkspaces');
-    expect(launched.input.calls).toContain('setVisibleOnAllWorkspaces');
+    expect(launched.visual.ignoresMouseEvents).toBe(true);
+    expect(launched.input.ignoresMouseEvents).toBe(false);
+    expect(launched.visual.visibleOnAllWorkspaces).toBe(true);
+    expect(launched.input.visibleOnAllWorkspaces).toBe(true);
+  });
+
+  it('creates both windows non-focusable with the Input window stacked above the Visual window', () => {
+    const launched = launch();
+
+    expect(launched.visual.options.focusable).toBe(false);
+    expect(launched.input.options.focusable).toBe(false);
+    expect(launched.input.creationIndex).toBeGreaterThan(launched.visual.creationIndex);
   });
 });
 
