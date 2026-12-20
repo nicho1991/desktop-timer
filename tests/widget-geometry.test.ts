@@ -8,8 +8,6 @@ import {
   capsuleWidgetSize,
   idleWidgetSize,
   inputWindowBounds,
-  isPointOnCapsuleWidget,
-  isPointOnIdleWidget,
   resizeAroundAnchor,
   widgetShapeRects,
 } from '../src/main/widget-geometry';
@@ -66,42 +64,6 @@ describe('resizeAroundAnchor', () => {
       width: 136,
       height: 136,
     });
-  });
-});
-
-describe('isPointOnCapsuleWidget', () => {
-  const windowBounds = { x: 100, y: 100, width: 232, height: 136 };
-
-  it('accepts the centre and points inside the 152x56 Capsule', () => {
-    expect(isPointOnCapsuleWidget(windowBounds, { x: 216, y: 168 })).toBe(true);
-    expect(isPointOnCapsuleWidget(windowBounds, { x: 150, y: 168 })).toBe(true);
-    expect(isPointOnCapsuleWidget(windowBounds, { x: 282, y: 168 })).toBe(true);
-    expect(isPointOnCapsuleWidget(windowBounds, { x: 188, y: 141 })).toBe(true);
-    expect(isPointOnCapsuleWidget(windowBounds, { x: 244, y: 195 })).toBe(true);
-  });
-
-  it('rejects the transparent margin and the rounded-off Capsule corners', () => {
-    expect(isPointOnCapsuleWidget(windowBounds, { x: 100, y: 100 })).toBe(false);
-    expect(isPointOnCapsuleWidget(windowBounds, { x: 139, y: 168 })).toBe(false);
-    expect(isPointOnCapsuleWidget(windowBounds, { x: 216, y: 139 })).toBe(false);
-    expect(isPointOnCapsuleWidget(windowBounds, { x: 140, y: 140 })).toBe(false);
-    expect(isPointOnCapsuleWidget(windowBounds, { x: 292, y: 196 })).toBe(false);
-  });
-});
-
-describe('isPointOnIdleWidget', () => {
-  const windowBounds = { x: 100, y: 100, width: 136, height: 136 };
-
-  it('accepts the centre and points inside the 56px Circle', () => {
-    expect(isPointOnIdleWidget(windowBounds, { x: 168, y: 168 })).toBe(true);
-    expect(isPointOnIdleWidget(windowBounds, { x: 196, y: 168 })).toBe(true);
-    expect(isPointOnIdleWidget(windowBounds, { x: 168, y: 140 })).toBe(true);
-  });
-
-  it('rejects the transparent margin and the corners of the Circle bounding box', () => {
-    expect(isPointOnIdleWidget(windowBounds, { x: 168, y: 139 })).toBe(false);
-    expect(isPointOnIdleWidget(windowBounds, { x: 101, y: 101 })).toBe(false);
-    expect(isPointOnIdleWidget(windowBounds, { x: 100, y: 100 })).toBe(false);
   });
 });
 
@@ -186,25 +148,45 @@ describe('widgetShapeRects', () => {
     }
   });
 
-  it('keeps every shape rect row centre on the visible shape', () => {
-    const idleWindow = { x: 0, y: 0, width: 136, height: 136 };
-    const runningWindow = { x: 0, y: 0, width: 232, height: 136 };
-    const idleInput = inputWindowBounds(idleWindow, 'idle');
-    const runningInput = inputWindowBounds(runningWindow, 'running');
+  it('covers the 56px Circle and nothing in the transparent margin', () => {
+    const rects = widgetShapeRects('idle');
 
-    for (const rect of widgetShapeRects('idle')) {
-      const point = {
-        x: idleInput.x + rect.x + rect.width / 2,
-        y: idleInput.y + rect.y + 0.5,
-      };
-      expect(isPointOnIdleWidget(idleWindow, point)).toBe(true);
+    expect(covers(rects, 28, 28)).toBe(true);
+    expect(covers(rects, 28, 0)).toBe(true);
+    expect(covers(rects, 0, 27)).toBe(true);
+    expect(covers(rects, 55, 28)).toBe(true);
+    expect(covers(rects, 0, 0)).toBe(false);
+    expect(covers(rects, 55, 0)).toBe(false);
+    expect(covers(rects, 0, 55)).toBe(false);
+    expect(covers(rects, 55, 55)).toBe(false);
+    expect(covers(rects, 22, 0)).toBe(false);
+    expect(covers(rects, 33, 0)).toBe(false);
+    expect(covers(rects, 0, 1)).toBe(false);
+    for (const rect of rects) {
+      expect(rect.x + rect.width / 2).toBe(28);
+      expect(rect.x).toBeGreaterThanOrEqual(0);
+      expect(rect.x + rect.width).toBeLessThanOrEqual(56);
     }
-    for (const rect of widgetShapeRects('running')) {
-      const point = {
-        x: runningInput.x + rect.x + rect.width / 2,
-        y: runningInput.y + rect.y + 0.5,
-      };
-      expect(isPointOnCapsuleWidget(runningWindow, point)).toBe(true);
+  });
+
+  it('covers the 152x56 Capsule and nothing in the transparent margin', () => {
+    const rects = widgetShapeRects('running');
+
+    expect(covers(rects, 76, 28)).toBe(true);
+    expect(covers(rects, 24, 28)).toBe(true);
+    expect(covers(rects, 128, 28)).toBe(true);
+    expect(covers(rects, 76, 0)).toBe(true);
+    expect(covers(rects, 76, 55)).toBe(true);
+    expect(covers(rects, 0, 0)).toBe(false);
+    expect(covers(rects, 151, 0)).toBe(false);
+    expect(covers(rects, 0, 55)).toBe(false);
+    expect(covers(rects, 151, 55)).toBe(false);
+    expect(covers(rects, 22, 0)).toBe(false);
+    expect(covers(rects, 129, 0)).toBe(false);
+    for (const rect of rects) {
+      expect(rect.x + rect.width / 2).toBe(76);
+      expect(rect.x).toBeGreaterThanOrEqual(0);
+      expect(rect.x + rect.width).toBeLessThanOrEqual(152);
     }
   });
 });

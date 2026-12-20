@@ -98,7 +98,8 @@ export function createWidgetWindow(rememberedPosition: Point | null): WidgetWind
   let readyToShow = false;
   let rendererReady = false;
   let inputReady = false;
-  let shown = false;
+  let showRequested = true;
+  let dragStartPosition: Point | null = null;
   let timerStatus: TimerStatus = 'idle';
 
   let menuOpen = false;
@@ -151,12 +152,16 @@ export function createWidgetWindow(rememberedPosition: Point | null): WidgetWind
   syncInputWindow();
 
   const showWhenReady = (): void => {
-    if (shown || !readyToShow || !rendererReady || !inputReady) {
+    if (!showRequested || !readyToShow || !rendererReady || !inputReady) {
       return;
     }
-    shown = true;
-    visual.showInactive();
-    input.showInactive();
+    showRequested = false;
+    if (!visual.isDestroyed()) {
+      visual.showInactive();
+    }
+    if (!input.isDestroyed()) {
+      input.showInactive();
+    }
   };
 
   const onRendererReady = (event: IpcMainEvent): void => {
@@ -204,8 +209,18 @@ export function createWidgetWindow(rememberedPosition: Point | null): WidgetWind
     if (event.sender !== visual.webContents || typeof isDragging !== 'boolean') {
       return;
     }
-    if (!isDragging) {
-      rememberPosition(windowPosition(visual.getBounds()));
+    if (isDragging) {
+      dragStartPosition = windowPosition(visual.getBounds());
+      return;
+    }
+    if (dragStartPosition === null) {
+      return;
+    }
+    const position = windowPosition(visual.getBounds());
+    const moved = position.x !== dragStartPosition.x || position.y !== dragStartPosition.y;
+    dragStartPosition = null;
+    if (moved) {
+      rememberPosition(position);
     }
   };
 
@@ -297,12 +312,8 @@ export function createWidgetWindow(rememberedPosition: Point | null): WidgetWind
     visual,
     input,
     show(): void {
-      if (!visual.isDestroyed()) {
-        visual.showInactive();
-      }
-      if (!input.isDestroyed()) {
-        input.showInactive();
-      }
+      showRequested = true;
+      showWhenReady();
     },
   };
 }

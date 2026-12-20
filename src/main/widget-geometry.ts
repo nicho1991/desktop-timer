@@ -69,32 +69,3 @@ export function resizeAroundAnchor(bounds: Rectangle, size: Size): Rectangle {
     height: size.height,
   };
 }
-
-export function isPointOnIdleWidget(windowBounds: Rectangle, point: Point): boolean {
-  const anchor = anchorOfBounds(windowBounds);
-  const deltaX = point.x - anchor.x;
-  const deltaY = point.y - anchor.y;
-  const radius = IDLE_DIAMETER / 2;
-
-  return deltaX * deltaX + deltaY * deltaY <= radius * radius;
-}
-
-export function isPointOnCapsuleWidget(windowBounds: Rectangle, point: Point): boolean {
-  const anchor = anchorOfBounds(windowBounds);
-  const deltaX = point.x - anchor.x;
-  const deltaY = point.y - anchor.y;
-  const halfWidth = CAPSULE_WIDTH / 2;
-  const halfHeight = CAPSULE_HEIGHT / 2;
-
-  if (Math.abs(deltaY) > halfHeight) {
-    return false;
-  }
-
-  const straightHalfWidth = halfWidth - halfHeight;
-  if (Math.abs(deltaX) <= straightHalfWidth) {
-    return true;
-  }
-
-  const capDeltaX = Math.abs(deltaX) - straightHalfWidth;
-  return capDeltaX * capDeltaX + deltaY * deltaY <= halfHeight * halfHeight;
-}
