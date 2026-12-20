@@ -8,9 +8,12 @@ import {
   STARTUP_WM_CLASS,
   desktopEntryPaths,
   escapeExecArgument,
+  plasmaShellRefreshNotice,
   refreshGtkIconCache,
   refreshKdeMenuCache,
+  refreshPlasmaShellIconCache,
   rootDir,
+  userDataHome,
   validateDesktopEntry,
 } from './desktop-launcher.mjs';
 
@@ -53,9 +56,11 @@ function main() {
   if (!existsSync(paths.iconSource)) {
     throw new Error(`The application icon is missing: ${paths.iconSource}`);
   }
+  const iconDir = path.dirname(paths.icon);
+  const iconDirExisted = existsSync(iconDir);
   mkdirSync(path.dirname(paths.entry), { recursive: true });
   writeFileSync(paths.entry, desktopEntry(localElectronBinary(), paths.icon), 'utf8');
-  mkdirSync(path.dirname(paths.icon), { recursive: true });
+  mkdirSync(iconDir, { recursive: true });
   copyFileSync(paths.iconSource, paths.icon);
   if (!validateDesktopEntry(paths.entry)) {
     rmSync(paths.entry, { force: true });
@@ -65,6 +70,15 @@ function main() {
   }
   refreshKdeMenuCache();
   refreshGtkIconCache();
+  const shellRefresh = refreshPlasmaShellIconCache({
+    iconDir,
+    existedBefore: iconDirExisted,
+    dataHome: userDataHome(),
+  });
+  const notice = plasmaShellRefreshNotice(shellRefresh);
+  if (notice !== null) {
+    console.log(notice);
+  }
 }
 
 try {
