@@ -41,8 +41,9 @@ Electron is installed by `npm install`; you do not need to install it separately
 3. Build the **Widget** with `npm run build`.
 4. Register the KDE application launcher entry and the application icon with `npm run install-desktop`.
 5. Launch **Desktop Timer** from the KDE application launcher.
+6. Pin it once: right-click **Desktop Timer** in the application launcher and choose **Pin to Task Manager**. From then on, launch **Desktop Timer** from the pinned **Dock** icon.
 
-The launcher entry points at your local checkout with absolute paths, so launching from the KDE application launcher runs the build in that checkout. When the KDE tools are available, the installer validates the launcher entry and refreshes the KDE menu cache so the entry and its application icon appear promptly. The icon is installed in your local hicolor scalable application icon theme directory.
+The launcher entry points at your local checkout with absolute paths, so launching from the KDE application launcher runs the build in that checkout. The pinned **Dock** icon is a launcher only: **Desktop Timer** still opens no taskbar window and stays out of the window switcher, and **Quit** stays in the **Tray** menu and the **Widget**'s right-click menu. The launcher installs its icon under the unique name `sitting-timer` in your local hicolor scalable application icon theme directory, so KDE icon lookup cannot mistake it for a Breeze icon. When the KDE tools are available, the installer validates the launcher entry, refreshes the KDE menu cache so the entry and its icon appear promptly, and refreshes the GTK icon cache for the hicolor theme with `gtk-update-icon-cache`.
 
 If the checkout moves, run `npm run install-desktop` again so the launcher entry points at the new location. If you update the checkout in place, run `npm run build` again; the launcher entry keeps pointing at the same checkout. Installation never creates an autostart entry, so **Desktop Timer** runs only when you launch it.
 
@@ -50,7 +51,7 @@ You can also run the **Widget** directly from the checkout without installing th
 
 ## Uninstall
 
-If **Desktop Timer** is running, quit it first: right-click the **Widget** and choose **Quit**, or use **Quit** in the **Tray** menu. Then run `npm run uninstall-desktop` from the checkout. This removes the KDE application launcher entry and the installed application icon, refreshes the KDE menu cache when the KDE tools are available, and leaves other launcher entries and icons untouched. It is safe to run when **Desktop Timer** is not installed. Since nothing is added to autostart, there is nothing else to remove.
+If **Desktop Timer** is running, quit it first: right-click the **Widget** and choose **Quit**, or use **Quit** in the **Tray** menu. Then run `npm run uninstall-desktop` from the checkout. This removes the KDE application launcher entry and the installed application icon, including the `desktop-timer.svg` icon left in that directory by earlier installers, refreshes the KDE menu cache and, when `gtk-update-icon-cache` is available, the GTK icon cache, and leaves other launcher entries and icons untouched. A pinned **Dock** icon is not removed automatically; unpin it from its context menu if you no longer want it. It is safe to run when **Desktop Timer** is not installed. Since nothing is added to autostart, there is nothing else to remove.
 
 ## Where your Position is stored
 
@@ -88,7 +89,7 @@ Use `npm run check` to run the full local check: type checking, linting, formatt
 
 ## Architecture and documentation
 
-- [GLOSSARY.md](GLOSSARY.md) defines the domain vocabulary used in code, tests, and docs, including **Tray**, **Quit**, **Visual window**, and **Input window**.
+- [GLOSSARY.md](GLOSSARY.md) defines the domain vocabulary used in code, tests, and docs, including **Dock**, **Tray**, **Quit**, **Visual window**, and **Input window**.
 - [docs/adr/0001-electron-and-typescript.md](docs/adr/0001-electron-and-typescript.md) records the Electron and TypeScript stack choice.
 - [docs/adr/0002-two-window-input-shield-and-tray.md](docs/adr/0002-two-window-input-shield-and-tray.md) records the two-window input shield and the **Tray**/**Quit** override. Its override of the original issue #2 no-tray requirement is intentional and must not be revived.
 

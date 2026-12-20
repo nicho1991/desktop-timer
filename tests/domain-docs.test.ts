@@ -14,9 +14,20 @@ describe('domain documentation', () => {
   it('defines Tray, Quit, and the two-window input terms in the glossary', () => {
     const glossary = read('GLOSSARY.md');
 
-    for (const term of ['Tray', 'Quit', 'Visual window', 'Input window', 'Click-through']) {
+    for (const term of ['Tray', 'Dock', 'Quit', 'Visual window', 'Input window', 'Click-through']) {
       expect(glossary).toContain(`**${term}**:`);
     }
+    expect(glossary).toContain('whether the **Timer** is **Idle** or **Running**');
+  });
+
+  it('documents the Dock pin flow and launcher icon name in the README', () => {
+    const readme = read('README.md');
+
+    expect(readme).toContain('Pin to Task Manager');
+    expect(readme).toContain('sitting-timer');
+    expect(readme).toContain('**Dock**');
+    expect(readme).toMatch(/launcher only/i);
+    expect(readme).toMatch(/window switcher/i);
   });
 
   it('records the input shield and tray override in ADR-0002', () => {

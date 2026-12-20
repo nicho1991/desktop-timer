@@ -3,12 +3,13 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 
 import {
-  APP_ID,
   APP_NAME,
+  ICON_NAME,
   OZONE_PLATFORM_SWITCH,
   STARTUP_WM_CLASS,
   desktopEntryPaths,
   escapeExecArgument,
+  refreshGtkIconCache,
   refreshKdeMenuCache,
   rootDir,
   validateDesktopEntry,
@@ -38,7 +39,7 @@ function desktopEntry(electronBinary) {
     `Name=${APP_NAME}`,
     'Comment=Always-on-top desktop Widget that tracks how long you have been sitting.',
     `Exec=${exec}`,
-    `Icon=${APP_ID}`,
+    `Icon=${ICON_NAME}`,
     'Terminal=false',
     'Categories=Utility;',
     'StartupNotify=false',
@@ -63,6 +64,7 @@ function main() {
     return;
   }
   refreshKdeMenuCache();
+  refreshGtkIconCache();
 }
 
 try {
