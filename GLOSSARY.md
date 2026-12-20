@@ -79,8 +79,8 @@ _Avoid_: background, card, fill
 ### Controls
 
 **Dock**:
-The KDE panel where the **Desktop Timer** launcher can be pinned and started from, separate from the **Tray**.
-_Avoid_: taskbar, task list, system tray
+The KDE panel where the **Desktop Timer** launcher can be pinned and started from, separate from the **Tray**. KDE labels the **Dock**'s pin target "Task Manager".
+_Avoid_: taskbar, task list
 
 **Tray**:
 The **Desktop Timer** icon in the KDE system tray, shown whenever the **Widget** is on the desktop, whether the **Timer** is **Idle** or **Running**, whose menu contains **Quit**. It overrides the original issue #2 no-tray requirement (see [ADR-0002](docs/adr/0002-two-window-input-shield-and-tray.md)).

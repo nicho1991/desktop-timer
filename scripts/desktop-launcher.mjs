@@ -30,11 +30,16 @@ export function desktopEntryPaths() {
 }
 
 export function legacyIconPaths() {
-  if (ICON_NAME === APP_ID) {
-    return [];
-  }
-  const dataHome = userDataHome();
-  return [path.join(dataHome, 'icons', 'hicolor', 'scalable', 'apps', `${APP_ID}.svg`)];
+  return ICON_NAME === APP_ID
+    ? []
+    : [path.join(userDataHome(), 'icons', 'hicolor', 'scalable', 'apps', `${APP_ID}.svg`)];
+}
+
+function failureDetails(parts, separator) {
+  return parts
+    .map((text) => text.trim())
+    .filter((text) => text !== '')
+    .join(separator);
 }
 
 export function escapeExecArgument(value) {
@@ -53,10 +58,7 @@ export function validateDesktopEntry(entryPath) {
     return false;
   }
   if (result.status !== 0) {
-    const details = [result.stdout ?? '', result.stderr ?? '']
-      .map((text) => text.trim())
-      .filter((text) => text !== '')
-      .join('\n');
+    const details = failureDetails([result.stdout ?? '', result.stderr ?? ''], '\n');
     console.error(
       `desktop-file-validate reported an invalid desktop entry${details === '' ? '.' : `:\n${details}`}`,
     );
@@ -73,10 +75,10 @@ export function refreshKdeMenuCache() {
       continue;
     }
     if (result.error !== undefined || result.status !== 0) {
-      const details = [result.error?.message ?? '', result.stdout ?? '', result.stderr ?? '']
-        .map((text) => text.trim())
-        .filter((text) => text !== '')
-        .join(' ');
+      const details = failureDetails(
+        [result.error?.message ?? '', result.stdout ?? '', result.stderr ?? ''],
+        ' ',
+      );
       console.warn(
         `Could not refresh the KDE menu cache with ${tool}${details === '' ? '.' : `: ${details}`}`,
       );
@@ -100,10 +102,10 @@ export function refreshGtkIconCache() {
     return;
   }
   if (result.error !== undefined || result.status !== 0) {
-    const details = [result.error?.message ?? '', result.stdout ?? '', result.stderr ?? '']
-      .map((text) => text.trim())
-      .filter((text) => text !== '')
-      .join(' ');
+    const details = failureDetails(
+      [result.error?.message ?? '', result.stdout ?? '', result.stderr ?? ''],
+      ' ',
+    );
     console.warn(
       `Could not refresh the GTK icon cache with gtk-update-icon-cache${details === '' ? '.' : `: ${details}`}`,
     );

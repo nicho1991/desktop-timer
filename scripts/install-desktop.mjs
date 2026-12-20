@@ -38,9 +38,7 @@ function desktopEntry(electronBinary, iconPath) {
     `Name=${APP_NAME}`,
     'Comment=Always-on-top desktop Widget that tracks how long you have been sitting.',
     `Exec=${exec}`,
-    // An absolute icon path makes KDE read the installed SVG directly, so a running
-    // plasmashell picks the icon up without restarting and without relying on its
-    // in-memory icon theme directory cache for the icon name.
+    // Absolute icon path so KDE reads the installed SVG directly; see README.
     `Icon=${iconPath}`,
     'Terminal=false',
     'Categories=Utility;',
