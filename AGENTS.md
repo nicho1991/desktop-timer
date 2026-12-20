@@ -11,12 +11,12 @@ The parent context is kept deliberately small. The parent routes, decides, and i
 - **Write self-contained briefs.** Children start cold: goal, cwd, constraints, acceptance criteria, validation, and desired output.
 - **Time-box every child.** Give ~20 min and require finish/report before 30 min; tell it to stop once acceptance criteria are green and to commit WIP or write a concise status file before timeout. Split large work before dispatch and avoid open-ended probing.
 - **Recover before retrying.** On timeout inspect the child's report and uncommitted changes before any retry, never discard partial work, and name one recovery owner for the rest.
-- **Bound parent diagnostics.** Cap direct diagnostic reads in the parent and require compressed decision briefs from scouts; do not read raw dumps into the parent context. See `../workspace/docs/agents/delegation.md`.
+- **Bound parent diagnostics.** Cap direct diagnostic reads in the parent and require compressed decision briefs from scouts; do not read raw dumps into the parent context. See `../docs/agents/delegation.md`.
 - **Ask for concise outputs.** Conclusions and file paths, not dumps.
 
 ## Git flow
 
-- Before creating a branch or worktree for a ticket, run the pre-flight acceptance check against the integration branch (see `../workspace/docs/agents/issue-tracker.md`). If every acceptance criterion is already satisfied, close the ticket with commands/evidence and skip the branch and merger; treat a verified no-op as completed, not blocked.
+- Before creating a branch or worktree for a ticket, run the pre-flight acceptance check against the integration branch (see `../docs/agents/issue-tracker.md`). If every acceptance criterion is already satisfied, close the ticket with commands/evidence and skip the branch and merger; treat a verified no-op as completed, not blocked.
 - Never commit to or push `main` directly; local hooks block it. Work on a feature branch and open a pull request.
 - Never merge a pull request or enable auto-merge unless the user explicitly tells you to merge it. Opening the PR ends the task: report its URL and stop. This applies however small the change.
 - Merge only when the user asks for that specific merge.
@@ -45,12 +45,12 @@ Window or input changes require real-input evidence before the PR opens, once th
 
 ### Issue tracker
 
-Issues live in GitHub Issues for `nicho1991/desktop-timer` and are managed with the `gh` CLI. See `../workspace/docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues for `nicho1991/desktop-timer` and are managed with the `gh` CLI. See `../docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-The five default triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `../workspace/docs/agents/triage-labels.md`.
+The five default triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `../docs/agents/triage-labels.md`.
 
 ### Domain docs
 
-Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `../workspace/docs/agents/domain.md`.
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `../docs/agents/domain.md`.
