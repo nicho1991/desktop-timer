@@ -1,12 +1,18 @@
 import { existsSync, rmSync } from 'node:fs';
 
-import { desktopEntryPaths, refreshKdeMenuCache } from './desktop-launcher.mjs';
+import {
+  desktopEntryPaths,
+  legacyIconPaths,
+  refreshGtkIconCache,
+  refreshKdeMenuCache,
+} from './desktop-launcher.mjs';
 
 function main() {
   const paths = desktopEntryPaths();
   const installedFiles = [
     ['launcher entry', paths.entry],
     ['application icon', paths.icon],
+    ...legacyIconPaths().map((legacyIcon) => ['legacy application icon', legacyIcon]),
   ];
   const removed = [];
 
@@ -24,6 +30,7 @@ function main() {
 
   console.log(`Removed the Desktop Timer ${removed.join(' and ')}.`);
   refreshKdeMenuCache();
+  refreshGtkIconCache();
 }
 
 try {

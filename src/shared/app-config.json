@@ -1,5 +1,6 @@
 {
   "appId": "desktop-timer",
+  "iconName": "sitting-timer",
   "appName": "Desktop Timer",
   "ozonePlatform": "x11"
 }

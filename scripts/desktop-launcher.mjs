@@ -2,9 +2,16 @@ import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
-import { APP_ID, APP_NAME, OZONE_PLATFORM_SWITCH, STARTUP_WM_CLASS, rootDir } from './project.mjs';
+import {
+  APP_ID,
+  APP_NAME,
+  ICON_NAME,
+  OZONE_PLATFORM_SWITCH,
+  STARTUP_WM_CLASS,
+  rootDir,
+} from './project.mjs';
 
-export { APP_ID, APP_NAME, OZONE_PLATFORM_SWITCH, STARTUP_WM_CLASS, rootDir };
+export { APP_ID, APP_NAME, ICON_NAME, OZONE_PLATFORM_SWITCH, STARTUP_WM_CLASS, rootDir };
 
 export function userDataHome() {
   const configured = process.env.XDG_DATA_HOME;
@@ -17,9 +24,22 @@ export function desktopEntryPaths() {
   const dataHome = userDataHome();
   return {
     entry: path.join(dataHome, 'applications', `${APP_ID}.desktop`),
-    icon: path.join(dataHome, 'icons', 'hicolor', 'scalable', 'apps', `${APP_ID}.svg`),
-    iconSource: path.join(rootDir, 'assets', `${APP_ID}.svg`),
+    icon: path.join(dataHome, 'icons', 'hicolor', 'scalable', 'apps', `${ICON_NAME}.svg`),
+    iconSource: path.join(rootDir, 'assets', `${ICON_NAME}.svg`),
   };
+}
+
+export function legacyIconPaths() {
+  return ICON_NAME === APP_ID
+    ? []
+    : [path.join(userDataHome(), 'icons', 'hicolor', 'scalable', 'apps', `${APP_ID}.svg`)];
+}
+
+function failureDetails(parts, separator) {
+  return parts
+    .map((text) => text.trim())
+    .filter((text) => text !== '')
+    .join(separator);
 }
 
 export function escapeExecArgument(value) {
@@ -38,10 +58,7 @@ export function validateDesktopEntry(entryPath) {
     return false;
   }
   if (result.status !== 0) {
-    const details = [result.stdout ?? '', result.stderr ?? '']
-      .map((text) => text.trim())
-      .filter((text) => text !== '')
-      .join('\n');
+    const details = failureDetails([result.stdout ?? '', result.stderr ?? ''], '\n');
     console.error(
       `desktop-file-validate reported an invalid desktop entry${details === '' ? '.' : `:\n${details}`}`,
     );
@@ -58,10 +75,10 @@ export function refreshKdeMenuCache() {
       continue;
     }
     if (result.error !== undefined || result.status !== 0) {
-      const details = [result.error?.message ?? '', result.stdout ?? '', result.stderr ?? '']
-        .map((text) => text.trim())
-        .filter((text) => text !== '')
-        .join(' ');
+      const details = failureDetails(
+        [result.error?.message ?? '', result.stdout ?? '', result.stderr ?? ''],
+        ' ',
+      );
       console.warn(
         `Could not refresh the KDE menu cache with ${tool}${details === '' ? '.' : `: ${details}`}`,
       );
@@ -73,4 +90,26 @@ export function refreshKdeMenuCache() {
   console.log(
     'No KDE menu cache refresh tool (kbuildsycoca6 or kbuildsycoca5) is available; skipping the refresh.',
   );
+}
+
+export function refreshGtkIconCache() {
+  const iconDir = path.join(userDataHome(), 'icons', 'hicolor');
+  const result = spawnSync('gtk-update-icon-cache', ['--force', '--ignore-theme-index', iconDir], {
+    encoding: 'utf8',
+  });
+  if (result.error?.code === 'ENOENT') {
+    console.log('gtk-update-icon-cache is not available; skipping the GTK icon cache refresh.');
+    return;
+  }
+  if (result.error !== undefined || result.status !== 0) {
+    const details = failureDetails(
+      [result.error?.message ?? '', result.stdout ?? '', result.stderr ?? ''],
+      ' ',
+    );
+    console.warn(
+      `Could not refresh the GTK icon cache with gtk-update-icon-cache${details === '' ? '.' : `: ${details}`}`,
+    );
+    return;
+  }
+  console.log('Refreshed the GTK icon cache with gtk-update-icon-cache.');
 }

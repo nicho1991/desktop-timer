@@ -76,12 +76,33 @@ function electronBinaryPath(): string {
   return path.resolve(rootDir, 'node_modules', 'electron', 'dist', relativePath);
 }
 
+interface AppConfig {
+  readonly appId: string;
+  readonly iconName: string;
+}
+
+function readAppConfig(): AppConfig {
+  return JSON.parse(
+    readFileSync(path.join(rootDir, 'src', 'shared', 'app-config.json'), 'utf8'),
+  ) as AppConfig;
+}
+
+const { appId: APP_ID, iconName: ICON_NAME } = readAppConfig();
+
 function desktopEntryPath(user: UserEnvironment): string {
-  return path.join(user.xdgDataHome, 'applications', 'desktop-timer.desktop');
+  return path.join(user.xdgDataHome, 'applications', `${APP_ID}.desktop`);
 }
 
 function iconPath(user: UserEnvironment): string {
-  return path.join(user.xdgDataHome, 'icons', 'hicolor', 'scalable', 'apps', 'desktop-timer.svg');
+  return path.join(user.xdgDataHome, 'icons', 'hicolor', 'scalable', 'apps', `${ICON_NAME}.svg`);
+}
+
+function legacyIconPath(user: UserEnvironment): string {
+  return path.join(user.xdgDataHome, 'icons', 'hicolor', 'scalable', 'apps', `${APP_ID}.svg`);
+}
+
+function iconCacheDir(user: UserEnvironment): string {
+  return path.join(user.xdgDataHome, 'icons', 'hicolor');
 }
 
 function addExecutable(user: UserEnvironment, name: string, script: string): string {
@@ -104,7 +125,7 @@ describe('install-desktop', () => {
     expect(lines).toContain('[Desktop Entry]');
     expect(lines).toContain('Type=Application');
     expect(lines).toContain('Name=Desktop Timer');
-    expect(lines).toContain('Icon=desktop-timer');
+    expect(lines).toContain(`Icon=${iconPath(user)}`);
     expect(lines).toContain('Terminal=false');
     expect(lines).toContain('Categories=Utility;');
     expect(lines).toContain('StartupWMClass=Desktop Timer');
@@ -124,11 +145,90 @@ describe('install-desktop', () => {
 
     expect(result.status).toBe(0);
     const installedIcon = iconPath(user);
-    const sourceIcon = path.join(rootDir, 'assets', 'desktop-timer.svg');
+    const sourceIcon = path.join(rootDir, 'assets', `${ICON_NAME}.svg`);
     expect(existsSync(sourceIcon)).toBe(true);
     expect(existsSync(installedIcon)).toBe(true);
     expect(readFileSync(installedIcon, 'utf8')).toBe(readFileSync(sourceIcon, 'utf8'));
-    expect(readFileSync(installedIcon, 'utf8')).toContain('<svg');
+    const svg = readFileSync(installedIcon, 'utf8');
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('viewBox=');
+    expect(svg).not.toContain('stroke-opacity');
+  });
+
+  it('ships the Widget Idle Circle with the Start icon as the application icon', () => {
+    const svg = readFileSync(path.join(rootDir, 'assets', `${ICON_NAME}.svg`), 'utf8');
+
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('viewBox=');
+    expect(svg).toContain('<title>Desktop Timer</title>');
+    expect(svg).toContain('<circle');
+    expect(svg).toContain('<polygon');
+    expect(svg).not.toContain('stroke-opacity');
+    expect(svg).not.toContain('<filter');
+    expect(svg).not.toContain('<image');
+    expect(svg).not.toContain('href');
+  });
+
+  it('points the launcher entry at the installed icon file instead of an icon theme name', () => {
+    const user = userEnvironment();
+
+    const result = runDesktopScript('install-desktop', user.env);
+
+    expect(result.status).toBe(0);
+    const iconLine = readFileSync(desktopEntryPath(user), 'utf8')
+      .split('\n')
+      .find((line) => line.startsWith('Icon='));
+    const installedIcon = iconPath(user);
+    expect(iconLine).toBe(`Icon=${installedIcon}`);
+    expect(iconLine).not.toBe(`Icon=${ICON_NAME}`);
+    expect(path.isAbsolute(installedIcon)).toBe(true);
+    expect(existsSync(installedIcon)).toBe(true);
+    const sourceIcon = path.join(rootDir, 'assets', `${ICON_NAME}.svg`);
+    expect(readFileSync(installedIcon, 'utf8')).toBe(readFileSync(sourceIcon, 'utf8'));
+  });
+
+  it('resolves the absolute installed icon path with kiconfinder6', (context) => {
+    const user = userEnvironment();
+
+    const result = runDesktopScript('install-desktop', user.env);
+
+    expect(result.status).toBe(0);
+    const installedIcon = iconPath(user);
+    expect(existsSync(installedIcon)).toBe(true);
+    const lookup = spawnSync('kiconfinder6', [installedIcon], {
+      env: {
+        PATH: process.env['PATH'],
+        HOME: user.home,
+        XDG_DATA_HOME: user.xdgDataHome,
+        XDG_CONFIG_HOME: user.xdgConfigHome,
+        XDG_RUNTIME_DIR: user.root,
+        QT_QPA_PLATFORM: 'offscreen',
+      },
+      encoding: 'utf8',
+    });
+    if ((lookup.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
+      context.skip();
+      return;
+    }
+    expect(lookup.error).toBeUndefined();
+    expect(lookup.stdout.trim()).toBe(installedIcon);
+  });
+
+  it('writes an entry the real desktop-file-validate accepts with an absolute Icon path', (context) => {
+    const user = userEnvironment();
+
+    const result = runDesktopScript('install-desktop', user.env);
+
+    expect(result.status).toBe(0);
+    const validate = spawnSync('desktop-file-validate', [desktopEntryPath(user)], {
+      encoding: 'utf8',
+    });
+    if ((validate.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
+      context.skip();
+      return;
+    }
+    expect(validate.error).toBeUndefined();
+    expect(validate.status).toBe(0);
   });
 
   it('validates the desktop entry when desktop-file-validate is available', () => {
@@ -201,6 +301,32 @@ describe('install-desktop', () => {
     expect(result.status).toBe(0);
     expect(result.output).not.toMatch(/error/i);
   });
+
+  it('refreshes the GTK icon cache for the hicolor directory when gtk-update-icon-cache is available', () => {
+    const user = userEnvironment();
+    const logPath = path.join(user.root, 'gtk-update-icon-cache.log');
+    addExecutable(user, 'gtk-update-icon-cache', 'printf \'%s\\n\' "$@" > "$GTK_LOG"\nexit 0');
+
+    const result = runDesktopScript('install-desktop', {
+      ...user.env,
+      GTK_LOG: logPath,
+    });
+
+    expect(result.status).toBe(0);
+    expect(readFileSync(logPath, 'utf8')).toContain(iconCacheDir(user));
+  });
+
+  it('warns but keeps the install successful when gtk-update-icon-cache fails', () => {
+    const user = userEnvironment();
+    addExecutable(user, 'gtk-update-icon-cache', 'echo "cache failed" >&2\nexit 1');
+
+    const result = runDesktopScript('install-desktop', user.env);
+
+    expect(result.status).toBe(0);
+    expect(result.output).toMatch(/could not refresh the GTK icon cache/i);
+    expect(existsSync(desktopEntryPath(user))).toBe(true);
+    expect(existsSync(iconPath(user))).toBe(true);
+  });
 });
 
 describe('uninstall-desktop', () => {
@@ -225,17 +351,47 @@ describe('uninstall-desktop', () => {
       'apps',
       'another.svg',
     );
+    const legacyIcon = legacyIconPath(user);
     writeFileSync(otherEntry, 'untouched', 'utf8');
     writeFileSync(otherIcon, 'untouched', 'utf8');
+    writeFileSync(legacyIcon, 'legacy', 'utf8');
 
     const uninstall = runDesktopScript('uninstall-desktop', user.env);
     expect(uninstall.status).toBe(0);
     expect(existsSync(desktopEntryPath(user))).toBe(false);
     expect(existsSync(iconPath(user))).toBe(false);
+    expect(existsSync(legacyIcon)).toBe(false);
     expect(existsSync(otherEntry)).toBe(true);
     expect(existsSync(otherIcon)).toBe(true);
 
     const secondUninstall = runDesktopScript('uninstall-desktop', user.env);
     expect(secondUninstall.status).toBe(0);
+  });
+
+  it('removes the legacy desktop-timer.svg icon left by earlier installers', () => {
+    const user = userEnvironment();
+    const legacyIcon = legacyIconPath(user);
+    mkdirSync(path.dirname(legacyIcon), { recursive: true });
+    writeFileSync(legacyIcon, 'legacy', 'utf8');
+
+    const result = runDesktopScript('uninstall-desktop', user.env);
+
+    expect(result.status).toBe(0);
+    expect(existsSync(legacyIcon)).toBe(false);
+  });
+
+  it('refreshes the GTK icon cache when it removes installed files', () => {
+    const user = userEnvironment();
+    const logPath = path.join(user.root, 'uninstall-gtk.log');
+    addExecutable(user, 'gtk-update-icon-cache', 'printf \'%s\\n\' "$@" > "$GTK_LOG"\nexit 0');
+    const legacyIcon = legacyIconPath(user);
+    mkdirSync(path.dirname(legacyIcon), { recursive: true });
+    writeFileSync(legacyIcon, 'legacy', 'utf8');
+
+    const result = runDesktopScript('uninstall-desktop', { ...user.env, GTK_LOG: logPath });
+
+    expect(result.status).toBe(0);
+    expect(existsSync(legacyIcon)).toBe(false);
+    expect(readFileSync(logPath, 'utf8')).toContain(iconCacheDir(user));
   });
 });

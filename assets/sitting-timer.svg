@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Desktop Timer</title>
+  <circle cx="32" cy="32" r="28.3" fill="#fcfcfc" stroke="#232629" stroke-width="3.4" />
+  <polygon
+    points="29.5,25.7 29.5,38.3 39.4,32"
+    fill="#3daee9"
+    stroke="#232629"
+    stroke-width="0.7"
+    stroke-linejoin="round"
+  />
+</svg>
