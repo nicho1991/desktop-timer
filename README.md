@@ -45,6 +45,8 @@ Electron is installed by `npm install`; you do not need to install it separately
 
 The launcher entry points at your local checkout with absolute paths, so launching from the KDE application launcher runs the build in that checkout. The pinned **Dock** icon is a launcher only: **Desktop Timer** still opens no taskbar window and stays out of the window switcher, and **Quit** stays in the **Tray** menu and the **Widget**'s right-click menu. The launcher installs its icon under the unique name `sitting-timer` in your local hicolor scalable application icon theme directory, so KDE icon lookup cannot mistake it for a Breeze icon. When the KDE tools are available, the installer validates the launcher entry, refreshes the KDE menu cache so the entry and its icon appear promptly, and refreshes the GTK icon cache for the hicolor theme with `gtk-update-icon-cache`.
 
+The installed application icon draws the **Widget**'s **Idle** **Circle**: a light **Surface** disc (`#fcfcfc`) with a dark outline and the **Accent**-coloured **Start icon** in the centre. It ships with the Breeze fallback **Accent**, `#3daee9`, because a static icon cannot follow the KDE **Accent**; the dark outline keeps the disc and the **Start icon** legible on light and dark Plasma panels.
+
 If the checkout moves, run `npm run install-desktop` again so the launcher entry points at the new location. If you update the checkout in place, run `npm run build` again; the launcher entry keeps pointing at the same checkout. Installation never creates an autostart entry, so **Desktop Timer** runs only when you launch it.
 
 You can also run the **Widget** directly from the checkout without installing the launcher entry by running `npm start`.

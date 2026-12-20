@@ -141,9 +141,23 @@ describe('install-desktop', () => {
     const svg = readFileSync(installedIcon, 'utf8');
     expect(svg).toContain('<svg');
     expect(svg).toContain('viewBox=');
-    expect(svg).toContain('#3daee9');
-    expect(svg).toContain('#232629');
     expect(svg).not.toContain('stroke-opacity');
+  });
+
+  it('ships the Widget Idle Circle with the Start icon as the application icon', () => {
+    const svg = readFileSync(path.join(rootDir, 'assets', `${ICON_NAME}.svg`), 'utf8');
+
+    expect(svg).toContain('<title>Desktop Timer</title>');
+    expect(svg).toContain('<circle');
+    expect(svg).toContain('fill="#fcfcfc"');
+    expect(svg).toContain('stroke="#232629"');
+    expect(svg).toContain('<polygon');
+    expect(svg).toContain('fill="#3daee9"');
+    expect(svg).not.toContain('<rect');
+    expect(svg).not.toContain('stroke-opacity');
+    expect(svg).not.toContain('<filter');
+    expect(svg).not.toContain('<image');
+    expect(svg).not.toContain('href');
   });
 
   it('uses an icon name that KDE icon lookup resolves to the installed icon file', (context) => {

@@ -28,6 +28,8 @@ describe('domain documentation', () => {
     expect(readme).toContain('**Dock**');
     expect(readme).toMatch(/launcher only/i);
     expect(readme).toMatch(/window switcher/i);
+    expect(readme).toMatch(/application icon[^.]*\*\*Idle\*\*[^.]*\*\*Circle\*\*/);
+    expect(readme).toContain('legible on light and dark Plasma panels');
   });
 
   it('records the input shield and tray override in ADR-0002', () => {
