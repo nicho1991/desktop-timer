@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const rootDir = path.resolve(__dirname, '..');
-const delegationPath = 'docs/agents/delegation.md';
+const delegationPath = '../workspace/docs/agents/delegation.md';
 
 function read(relativePath: string): string {
   return readFileSync(path.join(rootDir, relativePath), 'utf8');
