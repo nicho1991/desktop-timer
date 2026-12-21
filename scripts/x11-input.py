@@ -33,6 +33,12 @@ X.XTranslateCoordinates.argtypes = [
     ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_ulong),
 ]
 X.XTranslateCoordinates.restype = ctypes.c_int
+X.XQueryPointer.argtypes = [
+    ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.c_ulong),
+    ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
+    ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_uint),
+]
+X.XQueryPointer.restype = ctypes.c_int
 X.XCheckTypedWindowEvent.argtypes = [
     ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_void_p,
 ]
@@ -150,6 +156,28 @@ for raw_line in sys.stdin:
             )
             X.XMapRaised(ctypes.c_void_p(display), probe_window)
             sync()
+        elif command == 'hit':
+            motion(parts[1], parts[2])
+            root_return = ctypes.c_ulong()
+            child_return = ctypes.c_ulong()
+            root_x = ctypes.c_int()
+            root_y = ctypes.c_int()
+            win_x = ctypes.c_int()
+            win_y = ctypes.c_int()
+            mask = ctypes.c_uint()
+            X.XQueryPointer(
+                ctypes.c_void_p(display),
+                root,
+                ctypes.byref(root_return),
+                ctypes.byref(child_return),
+                ctypes.byref(root_x),
+                ctypes.byref(root_y),
+                ctypes.byref(win_x),
+                ctypes.byref(win_y),
+                ctypes.byref(mask),
+            )
+            print('hit ' + hex(child_return.value), flush=True)
+            continue
         elif command == 'beneath-presses':
             presses = []
             event = ctypes.create_string_buffer(EVENT_SIZE)
