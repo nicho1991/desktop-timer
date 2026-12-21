@@ -33,6 +33,7 @@ function readIpcChannels(): IpcChannels {
     doubleClickInterval: readChannel(record, 'doubleClickInterval'),
     rendererReady: readChannel(record, 'rendererReady'),
     timerStatus: readChannel(record, 'timerStatus'),
+    morphComplete: readChannel(record, 'morphComplete'),
     dragMove: readChannel(record, 'dragMove'),
     dragging: readChannel(record, 'dragging'),
     pointerInput: readChannel(record, 'pointerInput'),
@@ -130,6 +131,9 @@ const bridge: DesktopTimerBridge = {
   },
   setTimerStatus: (status: TimerStatus): void => {
     ipcRenderer.send(channels.timerStatus, status);
+  },
+  notifyMorphComplete: (): void => {
+    ipcRenderer.send(channels.morphComplete);
   },
   moveWidgetBy: (move: WidgetMove): void => {
     ipcRenderer.send(channels.dragMove, { dx: move.dx, dy: move.dy });

@@ -14,6 +14,7 @@ export const IPC_CHANNELS = {
   doubleClickInterval: 'double-click-interval:get',
   rendererReady: 'renderer:ready',
   timerStatus: 'timer:status',
+  morphComplete: 'widget:morph-complete',
   dragMove: 'widget:drag-move',
   dragging: 'widget:dragging',
   pointerInput: 'widget:pointer-input',
@@ -32,6 +33,7 @@ export interface DesktopTimerBridge {
   getDoubleClickInterval(): Promise<number>;
   notifyReady(): void;
   setTimerStatus(status: TimerStatus): void;
+  notifyMorphComplete(): void;
   moveWidgetBy(move: WidgetMove): void;
   setDragging(isDragging: boolean): void;
   sendPointerInput(event: PointerInput): void;

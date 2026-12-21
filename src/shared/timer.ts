@@ -5,52 +5,36 @@ export type TimerStatus = 'idle' | 'running';
 export interface Timer {
   readonly status: TimerStatus;
   readonly startInstant: number | null;
-  readonly pendingClickInstant: number | null;
+  readonly debounceUntil: number | null;
 }
 
 export function idleTimer(): Timer {
-  return { status: 'idle', startInstant: null, pendingClickInstant: null };
+  return { status: 'idle', startInstant: null, debounceUntil: null };
 }
 
-export function advanceTimer(timer: Timer, now: number, doubleClickIntervalMs: number): Timer {
-  if (
-    timer.pendingClickInstant === null ||
-    now - timer.pendingClickInstant < doubleClickIntervalMs
-  ) {
+export function clickTimer(
+  timer: Timer,
+  pressInstant: number,
+  completionInstant: number,
+  debounceIntervalMs: number,
+): Timer {
+  if (timer.debounceUntil !== null && completionInstant < timer.debounceUntil) {
     return timer;
   }
 
   if (timer.status === 'idle') {
     return {
       status: 'running',
-      startInstant: timer.pendingClickInstant,
-      pendingClickInstant: null,
+      startInstant: pressInstant,
+      debounceUntil: completionInstant + debounceIntervalMs,
     };
   }
 
-  return { status: timer.status, startInstant: timer.startInstant, pendingClickInstant: null };
-}
-
-export function clickTimer(
-  timer: Timer,
-  clickInstant: number,
-  doubleClickIntervalMs: number,
-): Timer {
-  const settled = advanceTimer(timer, clickInstant, doubleClickIntervalMs);
-
-  if (settled.status === 'idle') {
-    if (settled.pendingClickInstant === null) {
-      return { ...settled, pendingClickInstant: clickInstant };
-    }
-
-    return idleTimer();
-  }
-
-  if (settled.pendingClickInstant === null) {
-    return { ...settled, pendingClickInstant: clickInstant };
-  }
-
-  return idleTimer();
+  return {
+    status: 'idle',
+    startInstant: null,
+    debounceUntil: completionInstant + debounceIntervalMs,
+  };
 }
 
 export interface WidgetPress {
@@ -114,7 +98,7 @@ export function cancelPress(state: WidgetState): WidgetState {
 export function releaseWidget(
   state: WidgetState,
   now: number,
-  doubleClickIntervalMs: number,
+  debounceIntervalMs: number,
 ): WidgetState {
   const press = state.press;
   if (press === null) {
@@ -129,12 +113,12 @@ export function releaseWidget(
 
   const heldMs = now - press.pressInstant;
 
-  if (heldMs >= doubleClickIntervalMs) {
+  if (heldMs >= debounceIntervalMs) {
     return released;
   }
 
   return {
-    timer: clickTimer(state.timer, press.pressInstant, doubleClickIntervalMs),
+    timer: clickTimer(state.timer, press.pressInstant, now, debounceIntervalMs),
     press: null,
   };
 }

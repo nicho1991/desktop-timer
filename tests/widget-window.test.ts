@@ -2,6 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createWidgetWindow } from '../src/main/widget-window';
 import { IPC_CHANNELS } from '../src/shared/bridge';
+import {
+  inputShapeRects,
+  inputWindowBounds,
+  menuLayout,
+  widgetShapeRects,
+} from '../src/main/widget-geometry';
 
 const mocks = vi.hoisted(() => ({ rememberPosition: vi.fn() }));
 
@@ -24,6 +30,11 @@ const harness = vi.hoisted(() => {
     focusable?: boolean;
   }
 
+  interface SentMessage {
+    channel: string;
+    payload: unknown;
+  }
+
   const ipcListeners = new Map<string, Listener[]>();
   let created = 0;
 
@@ -33,8 +44,13 @@ const harness = vi.hoisted(() => {
 
   class FakeWebContents {
     readonly listeners = new Map<string, Listener[]>();
+    readonly sent: SentMessage[] = [];
 
     setWindowOpenHandler = noop;
+
+    send(channel: string, payload?: unknown): void {
+      this.sent.push({ channel, payload });
+    }
 
     on(name: string, listener: Listener): void {
       this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener]);
@@ -43,8 +59,6 @@ const harness = vi.hoisted(() => {
     once(name: string, listener: Listener): void {
       this.on(name, listener);
     }
-
-    send = noop;
   }
 
   class FakeWindow {
@@ -180,6 +194,26 @@ function dragMove(launched: Launched, dx: number, dy: number): void {
   harness.emit(IPC_CHANNELS.dragMove, launched.visual.webContents, { dx, dy });
 }
 
+function setTimerStatus(launched: Launched, status: 'idle' | 'running'): void {
+  harness.emit(IPC_CHANNELS.timerStatus, launched.visual.webContents, status);
+}
+
+function morphComplete(launched: Launched): void {
+  harness.emit(IPC_CHANNELS.morphComplete, launched.visual.webContents);
+}
+
+function openMenu(launched: Launched): void {
+  harness.emit(IPC_CHANNELS.contextMenu, launched.input.webContents);
+}
+
+function closeMenu(launched: Launched): void {
+  harness.emit(IPC_CHANNELS.menuClose, launched.input.webContents);
+}
+
+function lastShape(launched: Launched) {
+  return launched.input.shapes.at(-1) ?? [];
+}
+
 beforeEach(() => {
   harness.reset();
   mocks.rememberPosition.mockClear();
@@ -261,6 +295,168 @@ describe('createWidgetWindow ADR-0002 windows', () => {
     expect(launched.visual.options.focusable).toBe(false);
     expect(launched.input.options.focusable).toBe(false);
     expect(launched.input.creationIndex).toBeGreaterThan(launched.visual.creationIndex);
+  });
+
+  it('keeps the Visual window permanently click-through across Start, Reset, and Drag', () => {
+    const launched = launch();
+
+    setTimerStatus(launched, 'running');
+    expect(launched.visual.ignoresMouseEvents).toBe(true);
+    setTimerStatus(launched, 'idle');
+    morphComplete(launched);
+    expect(launched.visual.ignoresMouseEvents).toBe(true);
+    dragging(launched, true);
+    dragMove(launched, 12, 8);
+    dragging(launched, false);
+    expect(launched.visual.ignoresMouseEvents).toBe(true);
+  });
+});
+
+describe('createWidgetWindow ADR-0003 fixed bounds and shape-only input', () => {
+  it('creates the fixed Capsule-sized Visual window and fixed Input window around the Anchor', () => {
+    const launched = launch();
+
+    expect(launched.visual.bounds).toEqual({ x: 844, y: 364, width: 232, height: 136 });
+    expect(launched.input.bounds).toEqual({ x: 884, y: 404, width: 152, height: 100 });
+    expect(launched.input.bounds).toEqual(inputWindowBounds(launched.visual.bounds));
+  });
+
+  it('starts Idle with the Circle input shape inside the fixed Input window', () => {
+    const launched = launch();
+
+    expect(launched.input.shapes).toHaveLength(1);
+    expect(lastShape(launched)).toEqual(widgetShapeRects('circle'));
+  });
+
+  it('never resizes either window on Start and uses the Capsule shape immediately', () => {
+    const launched = launch();
+    const visualWrites = launched.visual.boundsWrites.length;
+    const inputWrites = launched.input.boundsWrites.length;
+
+    setTimerStatus(launched, 'running');
+
+    expect(launched.visual.boundsWrites).toHaveLength(visualWrites);
+    expect(launched.input.boundsWrites).toHaveLength(inputWrites);
+    expect(launched.visual.bounds).toEqual({ x: 844, y: 364, width: 232, height: 136 });
+    expect(launched.input.bounds).toEqual({ x: 884, y: 404, width: 152, height: 100 });
+    expect(lastShape(launched)).toEqual(widgetShapeRects('capsule'));
+  });
+
+  it('keeps the Capsule shape during the collapse morph and shrinks to the Circle only once Idle', () => {
+    const launched = launch();
+    setTimerStatus(launched, 'running');
+    const visualWrites = launched.visual.boundsWrites.length;
+    const inputWrites = launched.input.boundsWrites.length;
+
+    setTimerStatus(launched, 'idle');
+
+    expect(launched.visual.boundsWrites).toHaveLength(visualWrites);
+    expect(launched.input.boundsWrites).toHaveLength(inputWrites);
+    expect(lastShape(launched)).toEqual(widgetShapeRects('capsule'));
+
+    morphComplete(launched);
+
+    expect(lastShape(launched)).toEqual(widgetShapeRects('circle'));
+    expect(launched.visual.boundsWrites).toHaveLength(visualWrites);
+    expect(launched.input.boundsWrites).toHaveLength(inputWrites);
+  });
+
+  it('stays Capsule when a new Start arrives before the collapse morph completes', () => {
+    const launched = launch();
+    setTimerStatus(launched, 'running');
+    setTimerStatus(launched, 'idle');
+    setTimerStatus(launched, 'running');
+
+    morphComplete(launched);
+
+    expect(lastShape(launched)).toEqual(widgetShapeRects('capsule'));
+  });
+
+  it('ignores a morph completion when the Widget was not morphing', () => {
+    const launched = launch();
+    const shapesBefore = launched.input.shapes.length;
+
+    morphComplete(launched);
+
+    expect(launched.input.shapes).toHaveLength(shapesBefore);
+    expect(lastShape(launched)).toEqual(widgetShapeRects('circle'));
+  });
+
+  it('adds the Quit menu rectangle to the shape only while the menu is open, without resizing', () => {
+    const launched = launch();
+    const visualWrites = launched.visual.boundsWrites.length;
+    const inputWrites = launched.input.boundsWrites.length;
+
+    openMenu(launched);
+
+    expect(launched.visual.boundsWrites).toHaveLength(visualWrites);
+    expect(launched.input.boundsWrites).toHaveLength(inputWrites);
+    expect(lastShape(launched)).toEqual(inputShapeRects('circle', true));
+    expect(launched.input.webContents.sent.at(-1)).toEqual({
+      channel: IPC_CHANNELS.menuLayout,
+      payload: menuLayout(),
+    });
+
+    closeMenu(launched);
+
+    expect(lastShape(launched)).toEqual(widgetShapeRects('circle'));
+    expect(launched.input.webContents.sent.at(-1)).toEqual({
+      channel: IPC_CHANNELS.menuLayout,
+      payload: null,
+    });
+  });
+
+  it('adds the Quit menu rectangle to the Capsule shape while Running and closes it on Reset', () => {
+    const launched = launch();
+    setTimerStatus(launched, 'running');
+    openMenu(launched);
+
+    expect(lastShape(launched)).toEqual(inputShapeRects('capsule', true));
+
+    setTimerStatus(launched, 'idle');
+
+    expect(lastShape(launched)).toEqual(widgetShapeRects('capsule'));
+    expect(launched.input.webContents.sent.at(-1)).toEqual({
+      channel: IPC_CHANNELS.menuLayout,
+      payload: null,
+    });
+
+    morphComplete(launched);
+
+    expect(lastShape(launched)).toEqual(widgetShapeRects('circle'));
+  });
+
+  it('keeps the fixed Input bounds and shape while the menu is open across a Drag', () => {
+    const launched = launch();
+    openMenu(launched);
+    const shapeBefore = lastShape(launched);
+
+    dragging(launched, true);
+    dragMove(launched, 10, -4);
+    dragging(launched, false);
+
+    expect(launched.visual.bounds).toEqual({ x: 854, y: 360, width: 232, height: 136 });
+    expect(launched.input.bounds).toEqual({ x: 894, y: 400, width: 152, height: 100 });
+    expect(lastShape(launched)).toEqual(shapeBefore);
+  });
+
+  it('keeps the Visual and Input windows aligned on the same Anchor after a Drag', () => {
+    const launched = launch();
+
+    dragging(launched, true);
+    dragMove(launched, 40, 30);
+    dragging(launched, false);
+
+    const visual = launched.visual.bounds;
+    const input = launched.input.bounds;
+    expect(visual.x + visual.width / 2).toBe(960 + 40);
+    expect(visual.y + visual.height / 2).toBe(432 + 30);
+    expect(input.x + 76).toBe(960 + 40);
+    expect(input.y + 28).toBe(432 + 30);
+    expect(visual.width).toBe(232);
+    expect(visual.height).toBe(136);
+    expect(input.width).toBe(152);
+    expect(input.height).toBe(100);
   });
 });
 
