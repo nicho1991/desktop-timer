@@ -358,7 +358,12 @@ function startX11Helper() {
         : await new Promise((resolve, reject) => {
             waiters.push({ resolve, reject });
           });
-    if (line !== 'ok' && !line.startsWith('presses ') && !line.startsWith('normal ')) {
+    if (
+      line !== 'ok' &&
+      !line.startsWith('presses ') &&
+      !line.startsWith('normal ') &&
+      !line.startsWith('hit ')
+    ) {
       throw new Error(`The X11 helper rejected "${command}": ${line}`);
     }
     return line;
@@ -540,6 +545,7 @@ const SNAPSHOT_EXPRESSION = `(() => {
       pointerEvents: style.pointerEvents,
       transitionDuration: style.transitionDuration,
       transitionTimingFunction: style.transitionTimingFunction,
+      transitionProperty: style.transitionProperty,
     },
     bodyPointerEvents: getComputedStyle(document.body).pointerEvents,
     accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),
@@ -617,6 +623,24 @@ async function pressAt(cdp, x, y) {
 async function movePointerTo(cdp, x, y) {
   const point = await screenPointOf(cdp, x, y);
   await x11.send(`move ${String(point.x)} ${String(point.y)}`);
+}
+
+async function hitNameAt(cdp, x, y) {
+  const point = await screenPointOf(cdp, x, y);
+  const line = await x11.send(`hit ${String(point.x)} ${String(point.y)}`);
+  const id = line.split(' ')[1];
+  if (id === undefined || id === '0x0') {
+    return '';
+  }
+  const property = spawnSync('xprop', ['-id', id, 'WM_NAME'], { encoding: 'utf8', env });
+  if (property.error !== undefined || property.status !== 0) {
+    return '';
+  }
+  return property.stdout;
+}
+
+function isWidgetWindowName(name) {
+  return name.includes('Desktop Timer');
 }
 
 async function releaseAt() {
@@ -802,22 +826,22 @@ try {
   assert.equal(snapshot.visibilityState, 'visible');
   assert.equal(snapshot.hidden, false);
   assert.ok(
-    Math.abs(snapshot.innerWidth - 136) <= 4,
-    `Expected a ~136px wide transparent window, got ${snapshot.innerWidth}`,
+    Math.abs(snapshot.innerWidth - 232) <= 4,
+    `Expected a fixed ~232px wide Capsule-sized Visual window while Idle, got ${snapshot.innerWidth}`,
   );
   assert.ok(
     Math.abs(snapshot.innerHeight - 136) <= 4,
-    `Expected a ~136px tall transparent window, got ${snapshot.innerHeight}`,
+    `Expected a fixed ~136px tall Visual window while Idle, got ${snapshot.innerHeight}`,
   );
-  assert.equal(snapshot.widget.width, 56);
+  assert.ok(Math.abs(snapshot.widget.width - 56) <= 0.5);
   assert.equal(snapshot.widget.height, 56);
   assert.ok(
     Math.abs(snapshot.widget.centreX - snapshot.innerWidth / 2) <= 1,
-    'The Idle Circle should be centred horizontally in the window',
+    'The Idle Circle should be centred horizontally in the fixed Visual window',
   );
   assert.ok(
     Math.abs(snapshot.widget.centreY - snapshot.innerHeight / 2) <= 1,
-    'The Idle Circle should be centred vertically in the window',
+    'The Idle Circle should be centred vertically in the fixed Visual window',
   );
   assert.equal(snapshot.widget.borderRadius, '28px');
   assert.ok(Number.parseFloat(snapshot.widget.borderTopWidth) > 0);
@@ -825,6 +849,22 @@ try {
   assert.notEqual(snapshot.widget.boxShadow, 'none');
   assert.equal(snapshot.widget.pointerEvents, 'auto');
   assert.equal(snapshot.bodyPointerEvents, 'none');
+  assert.ok(
+    snapshot.widget.transitionProperty.includes('width'),
+    `Expected the morph to animate width, got ${snapshot.widget.transitionProperty}`,
+  );
+  assert.ok(
+    snapshot.widget.transitionDuration.includes('0.48s'),
+    `Expected a 0.48s morph transition, got ${snapshot.widget.transitionDuration}`,
+  );
+  assert.ok(
+    snapshot.widget.transitionDuration.includes('0.16s'),
+    `Expected the unchanged 0.16s hover scale transition, got ${snapshot.widget.transitionDuration}`,
+  );
+  assert.ok(
+    snapshot.widget.transitionTimingFunction.includes('cubic-bezier(0.2, 0.8, 0.2, 1)'),
+    `Expected the calm morph curve, got ${snapshot.widget.transitionTimingFunction}`,
+  );
   assert.equal(
     snapshot.widget.backgroundColor,
     snapshot.dark ? 'rgb(42, 46, 50)' : 'rgb(252, 252, 252)',
@@ -844,6 +884,7 @@ try {
     'getAccentColor',
     'getDoubleClickInterval',
     'moveWidgetBy',
+    'notifyMorphComplete',
     'notifyReady',
     'onMenuLayout',
     'onPointerInput',
@@ -856,7 +897,9 @@ try {
   assert.ok(snapshot.csp !== null && snapshot.csp.includes("default-src 'none'"));
   assert.ok(snapshot.csp.includes("script-src 'self'"));
   assert.ok(snapshot.csp.includes("style-src 'self'"));
-  ran('Idle Widget geometry, Surface, Accent, bridge surface, and CSP');
+  ran(
+    'Idle Widget geometry, fixed Capsule-sized Visual window, 480ms morph CSS, Surface, Accent, bridge surface, and CSP',
+  );
 
   const managedNames = managedWindowNames();
   assert.ok(
@@ -868,7 +911,24 @@ try {
   const doubleClickIntervalMs = await cdp.evaluate('window.desktopTimer.getDoubleClickInterval()');
   assert.ok(
     typeof doubleClickIntervalMs === 'number' && doubleClickIntervalMs > 0,
-    'The renderer should read the configured double-click interval',
+    'The renderer should read the configured double-click interval for the Debounce',
+  );
+  const morphSampleDelay = Math.min(120, Math.max(20, Math.floor(doubleClickIntervalMs / 4)));
+
+  assert.ok(
+    isWidgetWindowName(await hitNameAt(cdp, snapshot.widget.centreX, snapshot.widget.centreY)),
+    'The Circle centre should hit the Input window while Idle',
+  );
+  assert.ok(
+    !isWidgetWindowName(await hitNameAt(cdp, 60, 68)),
+    'The Capsule-only area should be Click-through while Idle',
+  );
+  assert.ok(
+    !isWidgetWindowName(await hitNameAt(cdp, 6, 6)),
+    'The transparent shadow margin should be Click-through',
+  );
+  ran(
+    'fixed Input shape hits the Circle while Idle and is Click-through in the Capsule-only area and shadow margin',
   );
 
   const trayItem = await waitForNewDesktopTimerTrayItem(trayItemsBefore, 5000);
@@ -884,7 +944,7 @@ try {
     y: paddingSnapshot.screenY + 6,
   };
   await x11.send(`click ${String(paddingPoint.x)} ${String(paddingPoint.y)} 1`);
-  await delay(doubleClickIntervalMs + 350);
+  await delay(300);
   const afterPaddingClick = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   assert.equal(
     afterPaddingClick.state,
@@ -917,39 +977,75 @@ try {
     `Expected the raised normal window at (${String(normalX)}, ${String(normalY)}) to cover the Widget centre (${String(widgetCentre.x)}, ${String(widgetCentre.y)})`,
   );
   await delay(300);
+  const startInstant = Date.now();
   await clickAt(cdp, afterPaddingClick.widget.centreX, afterPaddingClick.widget.centreY);
+  await delay(morphSampleDelay);
+  const expanding = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(expanding.state, 'running', 'A single click should Start immediately on release');
+  assert.ok(
+    expanding.widget.width > 56 && expanding.widget.width < 152,
+    `Expected the Capsule to be mid-morph after Start, got ${String(expanding.widget.width)}`,
+  );
   const clickedOverNormalWindow = await waitForSnapshot(
     cdp,
     firstChild,
     getLog,
-    'the Running Capsule after a real click over a raised normal window',
+    'the Running Capsule after a single real click over a raised normal window',
     5000,
-    (candidate) => candidate.state === 'running' && Math.abs(candidate.innerWidth - 232) <= 4,
+    (candidate) => candidate.state === 'running' && Math.abs(candidate.widget.width - 152) <= 0.5,
+  );
+  const expandElapsed = Date.now() - startInstant;
+  assert.ok(
+    expandElapsed >= 300,
+    `Expected the 480ms expand morph not to finish instantly, took ${String(expandElapsed)}ms`,
   );
   assert.equal(clickedOverNormalWindow.state, 'running');
+  assert.ok(
+    Math.abs(clickedOverNormalWindow.innerWidth - 232) <= 4,
+    `Expected the fixed ~232px wide Visual window while Running, got ${clickedOverNormalWindow.innerWidth}`,
+  );
+  assert.ok(
+    Math.abs(clickedOverNormalWindow.innerHeight - 136) <= 4,
+    `Expected the fixed ~136px tall Visual window while Running, got ${clickedOverNormalWindow.innerHeight}`,
+  );
+  assert.equal(clickedOverNormalWindow.screenX, afterPaddingClick.screenX);
+  assert.equal(clickedOverNormalWindow.screenY, afterPaddingClick.screenY);
+
+  await delay(doubleClickIntervalMs + 150);
+  const resetClickInstant = Date.now();
   await clickAt(
     cdp,
     clickedOverNormalWindow.widget.centreX,
     clickedOverNormalWindow.widget.centreY,
   );
-  await delay(60);
-  await clickAt(
-    cdp,
-    clickedOverNormalWindow.widget.centreX,
-    clickedOverNormalWindow.widget.centreY,
+  await delay(morphSampleDelay);
+  const collapsing = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(collapsing.state, 'idle', 'A single click should Reset immediately on release');
+  assert.ok(
+    collapsing.widget.width > 56 && collapsing.widget.width < 152,
+    `Expected the Capsule to be mid-collapse after Reset, got ${String(collapsing.widget.width)}`,
   );
   const resetAfterRealClick = await waitForSnapshot(
     cdp,
     firstChild,
     getLog,
-    'the Idle Circle after a real double-click Reset',
+    'the Idle Circle after a single real click Reset',
     5000,
-    (candidate) => candidate.state === 'idle' && Math.abs(candidate.innerWidth - 136) <= 4,
+    (candidate) => candidate.state === 'idle' && Math.abs(candidate.widget.width - 56) <= 2,
+  );
+  const collapseElapsed = Date.now() - resetClickInstant;
+  assert.ok(
+    collapseElapsed >= 300,
+    `Expected the 480ms collapse morph not to finish instantly, took ${String(collapseElapsed)}ms`,
   );
   assert.equal(resetAfterRealClick.state, 'idle');
+  assert.equal(resetAfterRealClick.screenX, clickedOverNormalWindow.screenX);
+  assert.equal(resetAfterRealClick.screenY, clickedOverNormalWindow.screenY);
   await x11.send('normal-destroy');
   await delay(300);
-  ran('Widget click and double-click Reset over a raised normal window');
+  ran(
+    'single-click Start and Reset over a raised normal window with fixed bounds and a 480ms morph',
+  );
 
   const idleBeforeDrag = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   await pressAt(cdp, idleBeforeDrag.widget.centreX, idleBeforeDrag.widget.centreY);
@@ -965,6 +1061,10 @@ try {
   );
   assert.equal(draggedIdle.state, 'idle');
   assert.equal(draggedIdle.widget.borderRadius, '28px');
+  assert.ok(
+    Math.abs(draggedIdle.innerWidth - 232) <= 4 && Math.abs(draggedIdle.innerHeight - 136) <= 4,
+    `The Visual window should keep its fixed bounds while dragged, got ${String(draggedIdle.innerWidth)}x${String(draggedIdle.innerHeight)}`,
+  );
   assert.ok(
     Math.abs(draggedIdle.widget.width - 56) <= 3,
     `The Widget should keep its Circle form while dragged in Idle, got ${String(draggedIdle.widget.width)}`,
@@ -997,36 +1097,47 @@ try {
   assert.equal(afterQuickDrag.elapsed.text, '');
 
   await pressAt(cdp, afterQuickDrag.widget.centreX, afterQuickDrag.widget.centreY);
-  await delay(500);
+  await delay(doubleClickIntervalMs + 250);
   await releaseAt();
   await delay(600);
   const afterIdlePressHold = await cdp.evaluate(SNAPSHOT_EXPRESSION);
   assert.equal(afterIdlePressHold.state, 'idle', 'A Hold should never perform Start');
   assert.equal(afterIdlePressHold.elapsed.text, '');
-  ran('Idle Drag, quick Drag, Hold, and single-click Start');
+  ran('Idle Drag, quick Drag, and Hold no-ops with fixed bounds');
 
-  await clickAt(cdp, afterIdlePressHold.widget.centreX, afterIdlePressHold.widget.centreY);
+  const beforeStart = afterIdlePressHold;
+  const startClickInstant = Date.now();
+  await clickAt(cdp, beforeStart.widget.centreX, beforeStart.widget.centreY);
+  await delay(morphSampleDelay);
+  const earlyRunning = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(earlyRunning.state, 'running', 'A single click should Start immediately on release');
+  assert.ok(
+    earlyRunning.widget.width > 56 && earlyRunning.widget.width < 152,
+    `Expected the Capsule to be mid-morph after Start, got ${String(earlyRunning.widget.width)}`,
+  );
+  await clickAt(cdp, earlyRunning.widget.centreX, earlyRunning.widget.centreY);
   const running = await waitForSnapshot(
     cdp,
     firstChild,
     getLog,
     'the Running Capsule',
     5000,
-    (candidate) =>
-      candidate.state === 'running' &&
-      Math.abs(candidate.innerWidth - 232) <= 4 &&
-      Math.abs(candidate.widget.width - 152) <= 0.1,
+    (candidate) => candidate.state === 'running' && Math.abs(candidate.widget.width - 152) <= 0.5,
   );
-
+  const startMorphElapsed = Date.now() - startClickInstant;
+  assert.ok(
+    startMorphElapsed >= 300,
+    `Expected the 480ms expand morph not to finish instantly, took ${String(startMorphElapsed)}ms`,
+  );
   assert.equal(running.text, running.elapsed.text);
   assert.match(running.text, /^\d+:\d{2}:\d{2}$/);
   assert.ok(
     Math.abs(running.innerWidth - 232) <= 4,
-    `Expected a ~232px wide window while Running, got ${running.innerWidth}`,
+    `Expected the fixed ~232px wide Visual window while Running, got ${running.innerWidth}`,
   );
   assert.ok(
     Math.abs(running.innerHeight - 136) <= 4,
-    `Expected a ~136px tall window while Running, got ${running.innerHeight}`,
+    `Expected the fixed ~136px tall Visual window while Running, got ${running.innerHeight}`,
   );
   assert.ok(
     Math.abs(running.widget.width - 152) <= 0.5,
@@ -1036,14 +1147,16 @@ try {
   assert.equal(running.widget.borderRadius, '28px');
   assert.ok(
     Math.abs(running.widget.centreX - running.innerWidth / 2) <= 1,
-    'The Running Capsule should be centred horizontally in the window',
+    'The Running Capsule should be centred horizontally in the fixed Visual window',
   );
   assert.ok(
     Math.abs(running.widget.centreY - running.innerHeight / 2) <= 1,
-    'The Running Capsule should be centred vertically in the window',
+    'The Running Capsule should be centred vertically in the fixed Visual window',
   );
-  const idleAnchorX = afterIdlePressHold.screenX + afterIdlePressHold.widget.centreX;
-  const idleAnchorY = afterIdlePressHold.screenY + afterIdlePressHold.widget.centreY;
+  assert.equal(running.screenX, beforeStart.screenX);
+  assert.equal(running.screenY, beforeStart.screenY);
+  const idleAnchorX = beforeStart.screenX + beforeStart.widget.centreX;
+  const idleAnchorY = beforeStart.screenY + beforeStart.widget.centreY;
   const runningAnchorX = running.screenX + running.widget.centreX;
   const runningAnchorY = running.screenY + running.widget.centreY;
   assert.ok(
@@ -1061,14 +1174,6 @@ try {
       `Surface, border, and shadow should stay identical while Running (${property})`,
     );
   }
-  assert.ok(
-    running.widget.transitionDuration.includes('0.24s'),
-    `Expected a 0.24s expansion, got ${running.widget.transitionDuration}`,
-  );
-  assert.ok(
-    running.widget.transitionTimingFunction.includes('cubic-bezier(0.2, 0.8, 0.2, 1)'),
-    `Expected the calm expansion curve, got ${running.widget.transitionTimingFunction}`,
-  );
   assert.equal(running.icon.display, 'none');
   assert.equal(running.indicator.display, 'block');
   assert.equal(running.indicator.width, 8);
@@ -1083,6 +1188,15 @@ try {
   const initialSeconds = parseElapsedSeconds(running.elapsed.text);
   assert.ok(initialSeconds !== null, `Expected H:MM:SS Elapsed, got ${running.elapsed.text}`);
 
+  assert.ok(
+    isWidgetWindowName(await hitNameAt(cdp, 60, 68)),
+    'The Capsule-only area should hit the Input window while Running',
+  );
+  assert.ok(
+    !isWidgetWindowName(await hitNameAt(cdp, 6, 6)),
+    'The transparent shadow margin should stay Click-through while Running',
+  );
+
   const ticked = await waitForSnapshot(
     cdp,
     firstChild,
@@ -1096,20 +1210,40 @@ try {
   );
   const tickedSeconds = parseElapsedSeconds(ticked.elapsed.text);
   assert.ok(tickedSeconds !== null && tickedSeconds > initialSeconds);
-  ran('Running Capsule geometry, fixed Anchor, and wall-clock Elapsed');
-
-  await clickAt(cdp, running.widget.centreX, running.widget.centreY);
-  await delay(600);
-  const afterRunningClick = await cdp.evaluate(SNAPSHOT_EXPRESSION);
-  assert.equal(afterRunningClick.state, 'running');
-  const afterClickSeconds = parseElapsedSeconds(afterRunningClick.elapsed.text);
-  assert.ok(
-    afterClickSeconds !== null && afterClickSeconds >= tickedSeconds,
-    `A single click while Running should not reset or alter Elapsed (${ticked.elapsed.text} -> ${afterRunningClick.elapsed.text})`,
+  ran(
+    'Running Capsule geometry, fixed Anchor, fixed bounds, Capsule hit area, 480ms morph, and wall-clock Elapsed',
   );
-  assert.ok(Math.abs(afterRunningClick.widget.width - 152) <= 0.5);
 
-  await pressAt(cdp, afterRunningClick.widget.centreX, afterRunningClick.widget.centreY);
+  await clickAt(cdp, running.widget.centreX, running.widget.centreY, 3);
+  await delay(300);
+  assert.ok(
+    isWidgetWindowName(await hitNameAt(cdp, 96, 120)),
+    'The Quit menu rectangle should be added to the Input shape while open',
+  );
+  assert.ok(
+    !isWidgetWindowName(await hitNameAt(cdp, 96, 98)),
+    'The gap between the Widget and Quit menu should stay Click-through',
+  );
+  await clickAt(cdp, running.widget.centreX, running.widget.centreY);
+  await delay(300);
+  const afterMenuDismiss = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(
+    afterMenuDismiss.state,
+    'running',
+    'Clicking the Widget while the Quit menu is open should dismiss only the menu',
+  );
+  const afterMenuDismissSeconds = parseElapsedSeconds(afterMenuDismiss.elapsed.text);
+  assert.ok(
+    afterMenuDismissSeconds !== null && afterMenuDismissSeconds >= tickedSeconds,
+    `Dismissing the Quit menu should not Reset or alter Elapsed (${ticked.elapsed.text} -> ${afterMenuDismiss.elapsed.text})`,
+  );
+  assert.ok(
+    !isWidgetWindowName(await hitNameAt(cdp, 96, 120)),
+    'The Quit menu rectangle should leave the Input shape once dismissed',
+  );
+  ran('right-click Quit menu opens over fixed bounds, is clickable, and dismisses without Reset');
+
+  await pressAt(cdp, afterMenuDismiss.widget.centreX, afterMenuDismiss.widget.centreY);
   await delay(doubleClickIntervalMs + 250);
   await releaseAt();
   await delay(600);
@@ -1117,8 +1251,8 @@ try {
   assert.equal(afterHold.state, 'running');
   const afterHoldSeconds = parseElapsedSeconds(afterHold.elapsed.text);
   assert.ok(
-    afterHoldSeconds !== null && afterHoldSeconds >= afterClickSeconds,
-    `A press-and-hold while Running should not Reset or alter Elapsed (${afterRunningClick.elapsed.text} -> ${afterHold.elapsed.text})`,
+    afterHoldSeconds !== null && afterHoldSeconds >= afterMenuDismissSeconds,
+    `A press-and-hold while Running should not Reset or alter Elapsed (${afterMenuDismiss.elapsed.text} -> ${afterHold.elapsed.text})`,
   );
   assert.ok(Math.abs(afterHold.widget.width - 152) <= 0.5);
 
@@ -1138,10 +1272,15 @@ try {
   );
   assert.equal(draggedRunning.state, 'running');
   assert.ok(Math.abs(draggedRunning.widget.width - 152) <= 0.5);
+  assert.ok(
+    Math.abs(draggedRunning.innerWidth - 232) <= 4 &&
+      Math.abs(draggedRunning.innerHeight - 136) <= 4,
+    `The Visual window should keep its fixed bounds while dragged while Running, got ${String(draggedRunning.innerWidth)}x${String(draggedRunning.innerHeight)}`,
+  );
   const draggedRunningSeconds = parseElapsedSeconds(draggedRunning.elapsed.text);
   assert.ok(
-    draggedRunningSeconds !== null && draggedRunningSeconds >= afterClickSeconds,
-    `Dragging while Running should not alter Elapsed (${afterRunningClick.elapsed.text} -> ${draggedRunning.elapsed.text})`,
+    draggedRunningSeconds !== null && draggedRunningSeconds >= afterMenuDismissSeconds,
+    `Dragging while Running should not alter Elapsed (${afterMenuDismiss.elapsed.text} -> ${draggedRunning.elapsed.text})`,
   );
   await releaseAt();
   await delay(300);
@@ -1161,7 +1300,7 @@ try {
   assert.equal(afterRunningHold.state, 'running', 'A Hold should never Reset');
   assert.equal(afterRunningHold.screenX, afterRunningDrag.screenX);
   assert.equal(afterRunningHold.screenY, afterRunningDrag.screenY);
-  ran('Running single click, Hold, and Drag gestures');
+  ran('Running Hold and Drag no-ops with fixed bounds');
 
   await cdp.send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
@@ -1173,25 +1312,38 @@ try {
     reducedMotion.widget.transitionDuration
       .split(',')
       .every((value) => Number.parseFloat(value) === 0),
-    `Expected no expansion transition under reduced motion, got ${reducedMotion.widget.transitionDuration}`,
+    `Expected no morph transition under reduced motion, got ${reducedMotion.widget.transitionDuration}`,
   );
   await cdp.send('Emulation.setEmulatedMedia', { features: [] });
   ran('reduced-motion preference');
 
   const beforeReset = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  const resetStartInstant = Date.now();
   await clickAt(cdp, beforeReset.widget.centreX, beforeReset.widget.centreY);
-  await delay(60);
-  await clickAt(cdp, beforeReset.widget.centreX, beforeReset.widget.centreY);
+  await delay(morphSampleDelay);
+  const collapseMid = await cdp.evaluate(SNAPSHOT_EXPRESSION);
+  assert.equal(collapseMid.state, 'idle', 'A single click should Reset immediately on release');
+  assert.ok(
+    collapseMid.widget.width > 56 && collapseMid.widget.width < 152,
+    `Expected the Capsule to be mid-collapse after Reset, got ${String(collapseMid.widget.width)}`,
+  );
+  assert.ok(
+    isWidgetWindowName(await hitNameAt(cdp, 60, 68)),
+    'The Capsule area should stay clickable during the collapse morph',
+  );
+  await clickAt(cdp, collapseMid.widget.centreX, collapseMid.widget.centreY);
   const reset = await waitForSnapshot(
     cdp,
     firstChild,
     getLog,
-    'the Idle Circle after Reset',
+    'the Idle Circle after a single-click Reset',
     5000,
-    (candidate) =>
-      candidate.state === 'idle' &&
-      Math.abs(candidate.innerWidth - 136) <= 4 &&
-      Math.abs(candidate.widget.width - 56) <= 2,
+    (candidate) => candidate.state === 'idle' && Math.abs(candidate.widget.width - 56) <= 2,
+  );
+  const resetMorphElapsed = Date.now() - resetStartInstant;
+  assert.ok(
+    resetMorphElapsed >= 300,
+    `Expected the 480ms collapse morph not to finish instantly, took ${String(resetMorphElapsed)}ms`,
   );
   assert.equal(reset.state, 'idle');
   assert.equal(reset.text, '');
@@ -1204,54 +1356,30 @@ try {
   assert.equal(reset.widget.height, 56);
   assert.equal(reset.widget.borderRadius, '28px');
   assert.ok(
-    Math.abs(reset.innerWidth - 136) <= 4,
-    `Expected the ~136px Idle window after Reset, got ${reset.innerWidth}`,
+    Math.abs(reset.innerWidth - 232) <= 4,
+    `Expected the fixed ~232px wide Visual window after Reset, got ${reset.innerWidth}`,
   );
   assert.ok(
     Math.abs(reset.innerHeight - 136) <= 4,
-    `Expected the ~136px tall Idle window after Reset, got ${reset.innerHeight}`,
+    `Expected the fixed ~136px tall Visual window after Reset, got ${reset.innerHeight}`,
   );
+  assert.equal(reset.screenX, beforeReset.screenX);
+  assert.equal(reset.screenY, beforeReset.screenY);
   assert.notEqual(reset.icon.display, 'none');
   assert.equal(reset.indicator.display, 'none');
-  const resetAnchorX = reset.screenX + reset.widget.centreX;
-  const resetAnchorY = reset.screenY + reset.widget.centreY;
-  const beforeResetAnchorX = beforeReset.screenX + beforeReset.widget.centreX;
-  const beforeResetAnchorY = beforeReset.screenY + beforeReset.widget.centreY;
   assert.ok(
-    Math.abs(resetAnchorX - beforeResetAnchorX) <= 1,
-    `Reset should contract the Capsule around its fixed Anchor horizontally (${String(beforeResetAnchorX)} -> ${String(resetAnchorX)})`,
+    !isWidgetWindowName(await hitNameAt(cdp, 60, 68)),
+    'The Capsule-only area should return to Click-through once the Widget is fully Idle',
   );
   assert.ok(
-    Math.abs(resetAnchorY - beforeResetAnchorY) <= 1,
-    `Reset should contract the Capsule around its fixed Anchor vertically (${String(beforeResetAnchorY)} -> ${String(resetAnchorY)})`,
+    isWidgetWindowName(await hitNameAt(cdp, reset.widget.centreX, reset.widget.centreY)),
+    'The Circle centre should stay clickable once Idle',
+  );
+  ran(
+    'single-click Reset with 480ms collapse morph, fixed bounds, Debounce ignoring rapid clicks, and Circle shape only once Idle',
   );
 
-  await clickAt(cdp, reset.widget.centreX, reset.widget.centreY);
-  await delay(60);
-  await clickAt(cdp, reset.widget.centreX, reset.widget.centreY);
-  await delay(doubleClickIntervalMs + 350);
-  const afterIdleDoubleClick = await cdp.evaluate(SNAPSHOT_EXPRESSION);
-  assert.equal(afterIdleDoubleClick.state, 'idle');
-  assert.equal(afterIdleDoubleClick.text, '');
-  assert.ok(
-    Math.abs(afterIdleDoubleClick.widget.width - 56) <= 2,
-    `An Idle double-click should leave the 56px Circle, got ${afterIdleDoubleClick.widget.width}`,
-  );
-  assert.ok(Math.abs(afterIdleDoubleClick.innerWidth - 136) <= 4);
-
-  await pressAt(cdp, reset.widget.centreX, reset.widget.centreY);
-  await delay(doubleClickIntervalMs + 250);
-  await releaseAt();
-  await delay(doubleClickIntervalMs + 300);
-  const afterIdleHold = await cdp.evaluate(SNAPSHOT_EXPRESSION);
-  assert.equal(afterIdleHold.state, 'idle');
-  assert.equal(afterIdleHold.text, '');
-  assert.ok(
-    Math.abs(afterIdleHold.widget.width - 56) <= 2,
-    `A press-and-hold while Idle should leave the 56px Circle, got ${afterIdleHold.widget.width}`,
-  );
-  ran('double-click Reset and Idle double-click/Hold');
-
+  await delay(doubleClickIntervalMs + 150);
   await clickAt(cdp, reset.widget.centreX, reset.widget.centreY);
   const restarted = await waitForSnapshot(
     cdp,
@@ -1259,7 +1387,10 @@ try {
     getLog,
     'a fresh Running Capsule after Reset',
     5000,
-    (candidate) => candidate.state === 'running' && candidate.elapsed.text !== '',
+    (candidate) =>
+      candidate.state === 'running' &&
+      candidate.elapsed.text !== '' &&
+      Math.abs(candidate.widget.width - 152) <= 0.5,
   );
   const restartedSeconds = parseElapsedSeconds(restarted.elapsed.text);
   assert.ok(
@@ -1384,6 +1515,10 @@ try {
   assert.equal(restored.state, 'idle', 'Every launch should leave the Timer Idle');
   assert.equal(restored.elapsed.text, '', 'Every launch should leave Elapsed at zero');
   assert.equal(restored.text, '');
+  assert.ok(
+    Math.abs(restored.innerWidth - 232) <= 4 && Math.abs(restored.innerHeight - 136) <= 4,
+    `The relaunched Widget should keep the fixed Visual window bounds, got ${String(restored.innerWidth)}x${String(restored.innerHeight)}`,
+  );
   const restoredAnchorX = restored.screenX + restored.widget.centreX;
   const restoredAnchorY = restored.screenY + restored.widget.centreY;
   assert.ok(
@@ -1405,11 +1540,11 @@ try {
 
   await clickAt(relaunchCdp, restored.widget.centreX, restored.widget.centreY, 3);
   await delay(400);
-  const idleInputOrigin = {
-    x: restored.screenX + restored.innerWidth / 2 - 28,
-    y: restored.screenY + restored.innerHeight / 2 - 28,
-  };
-  await x11.send(`click ${String(idleInputOrigin.x + 56)} ${String(idleInputOrigin.y + 80)} 1`);
+  assert.ok(
+    isWidgetWindowName(await hitNameAt(relaunchCdp, 96, 120)),
+    'The Quit menu should be clickable in the fixed Input window while Idle',
+  );
+  await clickAt(relaunchCdp, 96, 120);
   const quitResult = await waitForExit(relaunchedChild, 10000);
   relaunchedChild = undefined;
   assert.equal(
@@ -1427,7 +1562,7 @@ try {
   ran('Widget menu Quit exited cleanly and removed the tray icon');
 
   console.log(
-    `Smoke check passed: the Idle Widget appeared (${snapshot.dark ? 'dark' : 'light'} Surface, Accent ${snapshot.accent}, ${String(snapshot.innerWidth)}x${String(snapshot.innerHeight)} window), a single click entered Running with a ${String(running.widget.width)}x${String(running.widget.height)} Capsule at ${running.elapsed.text} Elapsed, a double-click Reset returned it to the Idle Circle with Elapsed at zero, an Idle double-click and press-and-hold did nothing, runs on XWayland, a second launch created no second Widget, the moved Position was remembered in position.json, choosing Quit from the tray menu exited cleanly, launching again after quitting while Running came back Idle at zero Elapsed at (${String(restoredAnchorX)}, ${String(restoredAnchorY)}), real XTest clicks started the Capsule and passed padding clicks through to a raised normal window beneath, the tray icon registered with the StatusNotifierItem watcher, and choosing Quit from the Widget menu exited cleanly.`,
+    `Smoke check passed: the Idle Widget appeared in a fixed 232x136 Visual window with a Circle hit area, a single click Started it with a 480ms flash-free morph into the Running Capsule, rapid clicks were ignored by the fixed Debounce, a single click Reset it with a 480ms collapse back to the Circle hit area only once Idle, Hold and Drag never changed the Timer, the Quit menu opened over the fixed Input window and dismissed without Reset, runs on XWayland, a second launch created no second Widget, the moved Position was remembered in position.json, choosing Quit from the tray menu exited cleanly, launching again after quitting while Running came back Idle at zero Elapsed at (${String(restoredAnchorX)}, ${String(restoredAnchorY)}), real XTest clicks started and reset the Capsule and passed padding clicks through to a raised normal window beneath, the tray icon registered with the StatusNotifierItem watcher, and choosing Quit from the Widget menu exited cleanly.`,
   );
 } catch (error) {
   console.error('Smoke check failed:', error instanceof Error ? error.message : error);
