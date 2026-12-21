@@ -1,0 +1,33 @@
+
+> desktop-timer@0.1.0 smoke
+> node scripts/smoke.mjs
+
+Smoke check failed: The Circle centre should hit the Input window while Idle
+Application output:
+> desktop-timer@0.1.0 start
+> npm run build && node scripts/start.mjs --user-data-dir=/tmp/desktop-timer-smoke-Q9ssxV --remote-debugging-port=34345
+
+
+> desktop-timer@0.1.0 build
+> rm -rf dist && tsc -p tsconfig.main.json && tsc -p tsconfig.renderer.json && node scripts/copy-static.mjs
+
+[109445:1221/122126.530431:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[109445:1221/122126.910589:ERROR:net/proxy_resolution/proxy_config_service_linux.cc:617] inotify_init failed: Too many open files (24)
+[109445:1221/122126.910880:ERROR:base/files/file_path_watcher_inotify.cc:339] inotify_init() failed: Too many open files (24)
+[109445:1221/122126.913813:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[109445:1221/122126.913883:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+
+DevTools listening on ws://127.0.0.1:34345/devtools/browser/a42e6b39-be1f-4626-ab45-fb958e7d5581
+[109445:1221/122126.948328:ERROR:net/proxy_resolution/proxy_config_service_linux.cc:617] inotify_init failed: Too many open files (24)
+[109624:1221/122127.086179:ERROR:base/files/file_path_watcher_inotify.cc:339] inotify_init() failed: Too many open files (24)
+[109445:1221/122127.109494:ERROR:dbus/object_proxy.cc:573] Failed to call method: org.freedesktop.DBus.Properties.Get: object_path= /org/freedesktop/portal/desktop: org.freedesktop.DBus.Error.InvalidArgs: No such interface “org.freedesktop.portal.FileChooser”
+[109445:1221/122127.109528:ERROR:electron/shell/browser/ui/file_dialog_linux_portal.cc:89] Failed to read portal version property
+
+Smoke summary: 3 ran, 0 skipped.
+  ran: prerequisites verified (DISPLAY=:0, python3 with libX11/libXtst, xprop, gdbus, Electron, Plasma StatusNotifierWatcher)
+  ran: Idle Widget geometry, fixed Capsule-sized Visual window, 480ms Morph CSS, Surface, Accent, bridge surface, and CSP
+  ran: Widget windows are unmanaged and absent from the window-manager client list
+  skipped: none (required checks never skip)
+Known limitations (not covered by this smoke check):
+  - The Plasma tray popup UI is not rendered or clicked; tray Quit is activated directly through the StatusNotifierItem dbusmenu interface.
+  - Both Widget windows are unmanaged, so a raised override-redirect/unmanaged X11 window can still cover the Widget; only a raised window-manager-managed window is covered here.

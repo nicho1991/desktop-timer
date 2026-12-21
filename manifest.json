@@ -1,0 +1,1925 @@
+{
+  "anchor_nested_pixels": [
+    1040,
+    240
+  ],
+  "artifacts": {
+    "crop-quit-menu.png": {
+      "bytes": 26290,
+      "sha256": "80786c3ae61f387729def5feba00f02bd9601018518675bb88585dfd57879f82"
+    },
+    "crop-running-capsule.png": {
+      "bytes": 19582,
+      "sha256": "dc80d162ffe958464a77caeff604b1f39973c65d837afce7b24d19aeef085e3c"
+    },
+    "crop-tray.png": {
+      "bytes": 12817,
+      "sha256": "cd95e9c3bf42b83307947905dbe0812c158e65e3f12b0610b1d6f4b0ccd85fa0"
+    },
+    "frames/01-idle-circle.png": {
+      "bytes": 968522,
+      "sha256": "055ff919f257a96ffb187e8c6010fcb3c64841b22966f5e61b1864e8f4d9d94d"
+    },
+    "frames/02-start-immediate.png": {
+      "bytes": 964539,
+      "sha256": "bad3ff968784076425829ab6ce475015b51fab3bb7cbc28cdd016f97ceb47f86"
+    },
+    "frames/03-running-capsule-public-click.png": {
+      "bytes": 964639,
+      "sha256": "ddd939f837d21fcc1e017a5aaf0792d5f822932ccc9fbe79680db715c521b2eb"
+    },
+    "frames/04-running-capsule-later.png": {
+      "bytes": 964753,
+      "sha256": "e020cbdd444cddbad060bb1f9ac978bf83a16bf9fb3885dbc59c0d92f543690d"
+    },
+    "frames/05-reset-idle-public-click.png": {
+      "bytes": 968484,
+      "sha256": "f3ed9c3d77156e99ec13b392d0e9a5c669db008f8b8b8d4a2bfdfd17f5484268"
+    },
+    "frames/06-quit-menu-open.png": {
+      "bytes": 958073,
+      "sha256": "adc15cdf22ba7e2bf980071ba6b0fcd2aab146973fb7581dad285f4bef22fea4"
+    },
+    "frames/07-running-with-tray.png": {
+      "bytes": 958139,
+      "sha256": "ba12b77606b5f7bd68bdca62230f29d731d891d3ec2aac2d0d4b9866939b540e"
+    },
+    "frames/08-after-quit-desktop.png": {
+      "bytes": 969243,
+      "sha256": "69a1fc7fe0a809bc2cb6d19f67fe79727506751e31933fe4ed3c78cd05a937f7"
+    },
+    "frames/09-relaunch-idle.png": {
+      "bytes": 968484,
+      "sha256": "f3ed9c3d77156e99ec13b392d0e9a5c669db008f8b8b8d4a2bfdfd17f5484268"
+    },
+    "frames/crop-capsule-running.png": {
+      "bytes": 19582,
+      "sha256": "dc80d162ffe958464a77caeff604b1f39973c65d837afce7b24d19aeef085e3c"
+    },
+    "frames/crop-quit-menu.png": {
+      "bytes": 26290,
+      "sha256": "80786c3ae61f387729def5feba00f02bd9601018518675bb88585dfd57879f82"
+    },
+    "frames/crop-tray-running.png": {
+      "bytes": 12817,
+      "sha256": "cd95e9c3bf42b83307947905dbe0812c158e65e3f12b0610b1d6f4b0ccd85fa0"
+    },
+    "frames/idle-01.png": {
+      "bytes": 968376,
+      "sha256": "308605c7e44f5d48507464130b6592591f90b0c8388dabf595bb6e3abecc7b93"
+    },
+    "frames/morph-strip-reset.png": {
+      "bytes": 187443,
+      "sha256": "adde552ea657f05e60c80a9798de8e0453a77d7b1fe75e4909375ccd247bd077"
+    },
+    "frames/morph-strip-start.png": {
+      "bytes": 438967,
+      "sha256": "af139fcf836332831709919881a036adabf019f70dd9e2a835c97c32ee3d1080"
+    },
+    "morph-strip-reset.png": {
+      "bytes": 187443,
+      "sha256": "adde552ea657f05e60c80a9798de8e0453a77d7b1fe75e4909375ccd247bd077"
+    },
+    "morph-strip-start.png": {
+      "bytes": 438967,
+      "sha256": "af139fcf836332831709919881a036adabf019f70dd9e2a835c97c32ee3d1080"
+    },
+    "outbox/morph-reset-morph/frame-07.png": {
+      "bytes": 1100971,
+      "sha256": "b4b02b292a77f44e484ac0bfeb1ee81ab1b453a5ab4f724fb31e20b399b9f3e3"
+    },
+    "outbox/morph-reset-morph/frame-08.png": {
+      "bytes": 1104161,
+      "sha256": "3605c303291a2cdebd0b0ed442f5503ebdf97a3f394b37f20b3e72c14e6fe443"
+    },
+    "outbox/morph-reset-morph/frame-09.png": {
+      "bytes": 1105561,
+      "sha256": "47cd9a4a9ea9af3d474197430992a3f15b8da50707ad1cfcea0c343925abc4ee"
+    },
+    "outbox/morph-reset-morph/frame-10.png": {
+      "bytes": 1106469,
+      "sha256": "6afe0582c048bd93de30811e506b6f1c616fbcca4953c895ccc1f2404c7e6f3b"
+    },
+    "outbox/morph-reset-morph/frame-11.png": {
+      "bytes": 1106547,
+      "sha256": "aa0bdef42a21e16a5154c47a207464b5ee1ad592dc6b0b4a53a7d1e907d0e3d6"
+    },
+    "outbox/morph-reset-morph/frame-12.png": {
+      "bytes": 1106763,
+      "sha256": "7d23cfc54b91a045d8df40965ef65f4025b2d196f0bbc7bbf324d7e4f9615756"
+    },
+    "outbox/morph-reset-morph/frame-13.png": {
+      "bytes": 1106869,
+      "sha256": "9fb507104801ee82588298c4b0b071d10ea2a4ce9805219e2928a1dedb2c3ff5"
+    },
+    "outbox/morph-start-morph/frame-17.png": {
+      "bytes": 1106971,
+      "sha256": "09cf435b7f6ff73c515d1ef9f5c7f946975031c91e3ef4a9f082edaccceb6d12"
+    },
+    "outbox/morph-start-morph/frame-18.png": {
+      "bytes": 1106799,
+      "sha256": "170309c9716a7c072b0e3c0766434f810a7087f95b115d5200cfd480caf1ba49"
+    },
+    "outbox/morph-start-morph/frame-19.png": {
+      "bytes": 1106799,
+      "sha256": "170309c9716a7c072b0e3c0766434f810a7087f95b115d5200cfd480caf1ba49"
+    },
+    "outbox/morph-start-morph/frame-20.png": {
+      "bytes": 1105052,
+      "sha256": "0a4d40f795b6552306007df08325e7f99ddebaffef52829928b25d448c363d3b"
+    },
+    "outbox/morph-start-morph/frame-21.png": {
+      "bytes": 1104863,
+      "sha256": "1e82a48e26210806a0ba045ded90caf48d322f62571784e1dfca4e8ec22d54f6"
+    },
+    "outbox/morph-start-morph/frame-22.png": {
+      "bytes": 1104092,
+      "sha256": "059bc2b3a877930c69d3766406c6260dd0af3dcd236bf496105b4daa8fb5e3d2"
+    },
+    "outbox/morph-start-morph/frame-23.png": {
+      "bytes": 1103912,
+      "sha256": "7b060039fad17dfa491b2beaff4e975b49f2799de9cf7ef3d0afa58e22588374"
+    },
+    "outbox/morph-start-morph/frame-24.png": {
+      "bytes": 1103500,
+      "sha256": "918c36d876c5c42421454205ad1387ef098e705597a14a2f4d302d57a7cf70a6"
+    },
+    "outbox/morph-start-morph/frame-25.png": {
+      "bytes": 1102975,
+      "sha256": "3a536bd19c6f350a15bf8089fa705083ce5e7d69142abfa6a2b0440b5fc4e3bb"
+    },
+    "outbox/morph-start-morph/frame-26.png": {
+      "bytes": 1102849,
+      "sha256": "ffbe420fef83a3f029502813f9302e50636b5f608f22db5a0ada45b6103de586"
+    },
+    "outbox/morph-start-morph/frame-27.png": {
+      "bytes": 1102677,
+      "sha256": "3267b2773d7973750c1f3a011f620ba8d5c4ec7dd59bb2bf0dd0a152a25a2b7b"
+    },
+    "outbox/morph-start-morph/frame-28.png": {
+      "bytes": 1102566,
+      "sha256": "5e13ce717ea143c1e8ed19bf5052f633807fca9ee1e651a38f0c718ab9cf9fad"
+    },
+    "outbox/morph-start-morph/frame-29.png": {
+      "bytes": 1102363,
+      "sha256": "fd02dd5e521ec2928cf9bf708d89281a219d90a80746579ac4da0482caf38279"
+    },
+    "outbox/morph-start-morph/frame-30.png": {
+      "bytes": 1102352,
+      "sha256": "82429dd965294aa45d771c75a4bfa72c611f91bd429ec6377ca43b76287ab5bf"
+    },
+    "outbox/morph-start-morph/frame-31.png": {
+      "bytes": 1102184,
+      "sha256": "577afe5043381612492cc01faa7bd576d476f6ed2080b2cb1e3958246ad21c2a"
+    },
+    "outbox/morph-start-morph/frame-32.png": {
+      "bytes": 1102181,
+      "sha256": "36215a1ce44f02a28a98ed63e88f4b2ea838209ce5490d183b2d39325d8a7e3c"
+    },
+    "outbox/morph-start-morph/frame-33.png": {
+      "bytes": 1102043,
+      "sha256": "7fe5600bc38ae43e26b036fab1404c029be78430670f7a2b1f414273e4502f26"
+    },
+    "precheck-idle.png": {
+      "bytes": 968522,
+      "sha256": "055ff919f257a96ffb187e8c6010fcb3c64841b22966f5e61b1864e8f4d9d94d"
+    },
+    "proof-idle-circle.png": {
+      "bytes": 968522,
+      "sha256": "055ff919f257a96ffb187e8c6010fcb3c64841b22966f5e61b1864e8f4d9d94d"
+    },
+    "proof-quit-menu.png": {
+      "bytes": 958073,
+      "sha256": "adc15cdf22ba7e2bf980071ba6b0fcd2aab146973fb7581dad285f4bef22fea4"
+    },
+    "proof-relaunch-idle.png": {
+      "bytes": 968484,
+      "sha256": "f3ed9c3d77156e99ec13b392d0e9a5c669db008f8b8b8d4a2bfdfd17f5484268"
+    },
+    "proof-running-capsule.png": {
+      "bytes": 964639,
+      "sha256": "ddd939f837d21fcc1e017a5aaf0792d5f822932ccc9fbe79680db715c521b2eb"
+    }
+  },
+  "artifacts_note": "Morph frame PNGs are kept only for the frames inside each morph window (8 intermediate Start widths, 3 intermediate Reset widths); other sampled frames were measured and then deleted (full measurements remain in morph-verification.json).",
+  "build": "not rebuilt: dist/ was already current (all src/ older than dist/main/widget-window.js, compiled output contains capsuleWidgetSize()/setShape(), dist/ is gitignored). npm run smoke later ran `npm run build` itself with the same source.",
+  "commit_sha": "5b531def8706cb1b0f6dfef4c6b2a46707bb235d",
+  "commit_subject": "Merge ticket #37 review fixes",
+  "generated_at": "2026-12-21T12:22:39Z",
+  "install": {
+    "command": "npm run install-desktop (in Sandbox, uid 1000, /work)",
+    "desktop_entry": "/home/sandbox/.local/share/applications/desktop-timer.desktop",
+    "icon": "/home/sandbox/.local/share/icons/hicolor/scalable/apps/sitting-timer.svg"
+  },
+  "known_limitations": [
+    "The Sandbox is not a booted desktop: no SDDM/logind/systemd user session, portals, kernel/driver, or reboot behavior. Host Plasma/Wayland behaviour is not proven here.",
+    "scripts/smoke.mjs cannot complete inside the Sandbox because its X11 hit-test probe (XQueryPointer child return) does not see the unmanaged Widget windows under nested XWayland; see smoke_check_attempt.",
+    "Morph frames are captured through inner KWin ScreenShot2 at ~60-80 ms intervals; the 480 ms morph is therefore sampled (8 intermediate widths captured on Start, 3 on Reset), not captured as a video.",
+    "Frame capture during the morph used the Sandbox persistent virtual pointer Input Helper socket (/run/kde-sandbox/pointer-input.sock) directly from an in-container script, i.e. the same zwlr_virtual_pointer device the public `kde-harness click` verb drives; the primary Start/Reset/right-click/menu-Quit interactions were driven through the public kde-harness CLI verbs.",
+    "The \"no black box/flash\" claim is supported structurally (Visual/Input window bounds constant across every state and while the menu is open) plus pixel checks of 128 morph frames (0 pure-black and 0 near-black pixels inside the 272x176 band around the Widget).",
+    "Idle hover scale (160ms) and the 1.8s Running pulse are not separately asserted beyond the pulsing indicator being visible in the Running frames."
+  ],
+  "morph_verification": {
+    "baseline_idle_frame": {
+      "visual_rect_near_black": 0,
+      "visual_rect_pure_black": 0,
+      "wide_rect_near_black": 0
+    },
+    "frames_checked": 128,
+    "max_visual_rect_near_black_across_all_morph_frames": 0,
+    "max_wide_rect_near_black_across_all_morph_frames": 0,
+    "montages": {
+      "crop_box": [
+        930,
+        178,
+        220,
+        124
+      ],
+      "reset": "/tmp/proof-37/frames/morph-strip-reset.png",
+      "reset_frame_files": [
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-07.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-08.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-09.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-10.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-11.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-12.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-13.png"
+      ],
+      "start": "/tmp/proof-37/frames/morph-strip-start.png",
+      "start_frame_files": [
+        "/tmp/proof-37/outbox/morph-start-morph/frame-17.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-18.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-19.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-20.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-21.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-22.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-23.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-24.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-25.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-26.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-27.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-28.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-29.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-30.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-31.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-32.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-33.png"
+      ]
+    },
+    "reset_morph": {
+      "intermediate_frames": [
+        {
+          "file": "/tmp/proof-37/outbox/morph-reset-morph/frame-08.png",
+          "width": 100
+        },
+        {
+          "file": "/tmp/proof-37/outbox/morph-reset-morph/frame-09.png",
+          "width": 78
+        },
+        {
+          "file": "/tmp/proof-37/outbox/morph-reset-morph/frame-10.png",
+          "width": 66
+        }
+      ],
+      "max_near_black_in_visual_rect": 0,
+      "max_near_black_in_wide_rect": 0,
+      "max_pure_black_in_visual_rect": 0,
+      "widths": [
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        100,
+        78,
+        66,
+        62,
+        58,
+        56,
+        56,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54
+      ]
+    },
+    "start_morph": {
+      "intermediate_frames": [
+        {
+          "file": "/tmp/proof-37/outbox/morph-start-morph/frame-20.png",
+          "width": 98
+        },
+        {
+          "file": "/tmp/proof-37/outbox/morph-start-morph/frame-21.png",
+          "width": 104
+        },
+        {
+          "file": "/tmp/proof-37/outbox/morph-start-morph/frame-22.png",
+          "width": 114
+        },
+        {
+          "file": "/tmp/proof-37/outbox/morph-start-morph/frame-23.png",
+          "width": 120
+        },
+        {
+          "file": "/tmp/proof-37/outbox/morph-start-morph/frame-24.png",
+          "width": 126
+        },
+        {
+          "file": "/tmp/proof-37/outbox/morph-start-morph/frame-25.png",
+          "width": 132
+        },
+        {
+          "file": "/tmp/proof-37/outbox/morph-start-morph/frame-26.png",
+          "width": 134
+        },
+        {
+          "file": "/tmp/proof-37/outbox/morph-start-morph/frame-27.png",
+          "width": 138
+        }
+      ],
+      "max_near_black_in_visual_rect": 0,
+      "max_near_black_in_wide_rect": 0,
+      "max_pure_black_in_visual_rect": 0,
+      "morph_window_max_width": 150,
+      "morph_window_min_width": 54,
+      "widths": [
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        62,
+        62,
+        98,
+        104,
+        114,
+        120,
+        126,
+        132,
+        134,
+        138,
+        140,
+        142,
+        144,
+        146,
+        146,
+        148,
+        148,
+        148,
+        148,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150
+      ]
+    }
+  },
+  "proof_ticket": "desktop_timer spec #37 live KDE Sandbox proof",
+  "repo": "/home/nicholas/workspace/desktop_timer",
+  "repo_status_after_run": "clean",
+  "sandbox": {
+    "container_id": "9bc08695655898daa9ffe06f2d97ff0d17519825fd054153250ca967ca55a5f1",
+    "container_name": "kde-sandbox-desktop-timer-proof-37",
+    "container_short_id": "9bc086956558",
+    "host_desktop_touched": false,
+    "image": "localhost/kde-sandbox:43",
+    "name": "desktop-timer-proof-37",
+    "nested_desktop": "1280x800, headless sway + nested KWin + Plasma shell",
+    "outbox": "/tmp/proof-37/outbox -> /out",
+    "render_node": "/dev/dri/renderD128 present (crw-rw-rw-)",
+    "repo_mount": "/home/nicholas/workspace/desktop_timer -> /work"
+  },
+  "seeded_position": {
+    "content": {
+      "x": 1040,
+      "y": 240
+    },
+    "file": "/home/sandbox/.config/Desktop Timer/position.json"
+  },
+  "smoke_check_attempt": {
+    "checks_ran": 3,
+    "command": "kde-harness run -- env DISPLAY=:0 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus WAYLAND_DISPLAY=wayland-kwin XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE KDE_SESSION_VERSION=6 npm run smoke",
+    "conclusion": "environment limitation of XTest+XQueryPointer hit-testing under nested XWayland, not proven to be an app defect; smoke checks 5+ (click Start/Reset, Debounce, Hold/Drag, Click-through, Morph, Quit menu, tray Quit) did not run in the smoke check and are covered instead by the harness real-pointer proof above.",
+    "diagnosis": "scripts/x11-input.py `hit` (XTest motion + XQueryPointer on the Xwayland root) always returns root child 0x200001 (a 1280x800 X11 window with no WM_NAME) in nested XWayland, at every probed point, including points where no Widget window exists. XQueryTree shows the Widget windows 0x800004 (visual 924,172 232x136) and 0x800006 (input 964,212 152x100) exist as root children, but XQueryPointer cannot select them under XWayland in the Sandbox, so xprop WM_NAME never contains \"Desktop Timer\".",
+    "output_file": "/tmp/proof-37/smoke-output.txt",
+    "prerequisites": "ALL present in Sandbox: DISPLAY=:0 (nested Xwayland), python3, xprop, gdbus, npm, local Electron binary, Plasma StatusNotifierWatcher; the check printed \"prerequisites verified\"",
+    "result": "failed at check 4: \"The Circle centre should hit the Input window while Idle\"",
+    "summary_lines": [
+      "Smoke check failed: The Circle centre should hit the Input window while Idle",
+      "Smoke summary: 3 ran, 0 skipped.",
+      "  ran: prerequisites verified (DISPLAY=:0, python3 with libX11/libXtst, xprop, gdbus, Electron, Plasma StatusNotifierWatcher)",
+      "  ran: Idle Widget geometry, fixed Capsule-sized Visual window, 480ms Morph CSS, Surface, Accent, bridge surface, and CSP",
+      "  ran: Widget windows are unmanaged and absent from the window-manager client list",
+      "  skipped: none (required checks never skip)"
+    ]
+  },
+  "stages": {
+    "anchor": [
+      1040,
+      240
+    ],
+    "commands": [
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness windows --name desktop-timer-proof-37",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 0.826,
+        "what": "list Nested Desktop windows"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness screenshot --name desktop-timer-proof-37 /tmp/proof-37/frames/01-idle-circle.png",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 0.8,
+        "what": "capture Idle Circle baseline"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness click --name desktop-timer-proof-37 1040 240",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 0.5,
+        "what": "single real click on Idle Circle centre (public click verb)"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness screenshot --name desktop-timer-proof-37 /tmp/proof-37/frames/02-start-immediate.png",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 0.846,
+        "what": "capture frame right after single click"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness screenshot --name desktop-timer-proof-37 /tmp/proof-37/frames/03-running-capsule-public-click.png",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 0.937,
+        "what": "capture Running Capsule with elapsed time"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness windows --name desktop-timer-proof-37",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 0.91,
+        "what": "list Nested Desktop windows"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness screenshot --name desktop-timer-proof-37 /tmp/proof-37/frames/04-running-capsule-later.png",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 1.209,
+        "what": "capture later Running Capsule frame"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness click --name desktop-timer-proof-37 1040 240",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 0.541,
+        "what": "single real click on Running Capsule (public click verb)"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness screenshot --name desktop-timer-proof-37 /tmp/proof-37/frames/05-reset-idle-public-click.png",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 0.906,
+        "what": "capture Idle Circle after Reset click"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness windows --name desktop-timer-proof-37",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 1.059,
+        "what": "list Nested Desktop windows"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness run --name desktop-timer-proof-37 -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 python3 /out/morph_capture.py --anchor-x 1040 --anchor-y 240 --action doubleclick --prefix debounce --duration 1.8 --pre 2 --out-dir /out/morph-debounce",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 9.129,
+        "what": "in-container rapid frame capture with real pointer doubleclick (debounce)"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness run --name desktop-timer-proof-37 -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 python3 /out/morph_capture.py --anchor-x 1040 --anchor-y 240 --action click --prefix reset-morph --duration 1.6 --pre 2 --out-dir /out/morph-reset-morph",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 5.601,
+        "what": "in-container rapid frame capture with real pointer click (reset-morph)"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness run --name desktop-timer-proof-37 -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 python3 /out/morph_capture.py --anchor-x 1040 --anchor-y 240 --action click --prefix start-morph --duration 1.8 --pre 2 --out-dir /out/morph-start-morph",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 10.52,
+        "what": "in-container rapid frame capture with real pointer click (start-morph)"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness click --name desktop-timer-proof-37 1040 240 right",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 0.567,
+        "what": "right click on Running Capsule (public click verb)"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness screenshot --name desktop-timer-proof-37 /tmp/proof-37/frames/06-quit-menu-open.png",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 1.525,
+        "what": "capture open right-click Quit menu below Widget"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness windows --name desktop-timer-proof-37",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 1.798,
+        "what": "list Nested Desktop windows"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness run --name desktop-timer-proof-37 -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus python3 -c \nimport json, dbus\nbus = dbus.bus.BusConnection(\"unix:path=/run/user/1000/bus\")\ndbus_iface = dbus.Interface(bus.get_object(\"org.freedesktop.DBus\", \"/org/freedesktop/DBus\"), \"org.freedesktop.DBus\")\nout = {\"watcher_owned\": bool(dbus_iface.NameHasOwner(\"org.kde.StatusNotifierWatcher\")),\n       \"hosts\": sorted(str(n) for n in dbus_iface.ListNames() if str(n).startswith(\"org.kde.StatusNotifierHost-\")),\n       \"items\": []}\nif out[\"watcher_owned\"]:\n    watcher = bus.get_object(\"org.kde.StatusNotifierWatcher\", \"/StatusNotifierWatcher\")\n    props = dbus.Interface(watcher, \"org.freedesktop.DBus.Properties\")\n    out[\"host_registered\"] = bool(props.Get(\"org.kde.StatusNotifierWatcher\", \"IsStatusNotifierHostRegistered\"))\n    for item in [str(i) for i in props.Get(\"org.kde.StatusNotifierWatcher\", \"RegisteredStatusNotifierItems\")]:\n        entry = {\"item\": item}\n        if \"/\" in item:\n            bus_name, tail = item.split(\"/\", 1)\n            try:\n                entry[\"process_id\"] = int(dbus_iface.GetConnectionUnixProcessID(bus_name))\n            except Exception as exc:\n                entry[\"process_id_error\"] = str(exc)\n            try:\n                obj = bus.get_object(bus_name, \"/\" + tail)\n                iprops = dbus.Interface(obj, \"org.freedesktop.DBus.Properties\")\n                for key in (\"Id\", \"Title\", \"Status\", \"Menu\", \"Category\"):\n                    try:\n                        entry[key.lower()] = str(iprops.Get(\"org.kde.StatusNotifierItem\", key))\n                    except Exception:\n                        entry[key.lower()] = None\n            except Exception as exc:\n                entry[\"props_error\"] = str(exc)\n        out[\"items\"].append(entry)\nprint(json.dumps(out, sort_keys=True))\n",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 1.063,
+        "what": "query org.kde.StatusNotifierWatcher tray registration"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness screenshot --name desktop-timer-proof-37 /tmp/proof-37/frames/07-running-with-tray.png",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 1.341,
+        "what": "capture full frame with open Quit menu, Running Capsule and panel/tray"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness click --name desktop-timer-proof-37 1020 292",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 0.888,
+        "what": "left click the Quit menu item"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness windows --name desktop-timer-proof-37",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 1.019,
+        "what": "list Nested Desktop windows"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness run --name desktop-timer-proof-37 -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus python3 -c \nimport json, dbus\nbus = dbus.bus.BusConnection(\"unix:path=/run/user/1000/bus\")\ndbus_iface = dbus.Interface(bus.get_object(\"org.freedesktop.DBus\", \"/org/freedesktop/DBus\"), \"org.freedesktop.DBus\")\nout = {\"watcher_owned\": bool(dbus_iface.NameHasOwner(\"org.kde.StatusNotifierWatcher\")),\n       \"hosts\": sorted(str(n) for n in dbus_iface.ListNames() if str(n).startswith(\"org.kde.StatusNotifierHost-\")),\n       \"items\": []}\nif out[\"watcher_owned\"]:\n    watcher = bus.get_object(\"org.kde.StatusNotifierWatcher\", \"/StatusNotifierWatcher\")\n    props = dbus.Interface(watcher, \"org.freedesktop.DBus.Properties\")\n    out[\"host_registered\"] = bool(props.Get(\"org.kde.StatusNotifierWatcher\", \"IsStatusNotifierHostRegistered\"))\n    for item in [str(i) for i in props.Get(\"org.kde.StatusNotifierWatcher\", \"RegisteredStatusNotifierItems\")]:\n        entry = {\"item\": item}\n        if \"/\" in item:\n            bus_name, tail = item.split(\"/\", 1)\n            try:\n                entry[\"process_id\"] = int(dbus_iface.GetConnectionUnixProcessID(bus_name))\n            except Exception as exc:\n                entry[\"process_id_error\"] = str(exc)\n            try:\n                obj = bus.get_object(bus_name, \"/\" + tail)\n                iprops = dbus.Interface(obj, \"org.freedesktop.DBus.Properties\")\n                for key in (\"Id\", \"Title\", \"Status\", \"Menu\", \"Category\"):\n                    try:\n                        entry[key.lower()] = str(iprops.Get(\"org.kde.StatusNotifierItem\", key))\n                    except Exception:\n                        entry[key.lower()] = None\n            except Exception as exc:\n                entry[\"props_error\"] = str(exc)\n        out[\"items\"].append(entry)\nprint(json.dumps(out, sort_keys=True))\n",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 0.837,
+        "what": "confirm tray item removed after Quit"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness screenshot --name desktop-timer-proof-37 /tmp/proof-37/frames/08-after-quit-desktop.png",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 1.513,
+        "what": "capture desktop after Quit"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness launch --name desktop-timer-proof-37 -- /work/node_modules/electron/dist/electron --ozone-platform=x11 /work",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 2.59,
+        "what": "relaunch Desktop Timer in Nested Desktop"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness screenshot --name desktop-timer-proof-37 /tmp/proof-37/frames/09-relaunch-idle.png",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 0.958,
+        "what": "capture Idle Circle after relaunch"
+      },
+      {
+        "command": "/home/nicholas/workspace/tools/kde-sandbox/kde-harness windows --name desktop-timer-proof-37",
+        "rc": 0,
+        "result": "passed",
+        "seconds": 1.162,
+        "what": "list Nested Desktop windows"
+      }
+    ],
+    "debounce_doubleclick": {
+      "note": "two real press/release pairs 110ms apart from the persistent virtual pointer while Idle",
+      "pointer_ack_after_ms": 289.8,
+      "post_frames": [
+        [
+          0.0,
+          54
+        ],
+        [
+          0.0,
+          54
+        ],
+        [
+          0.0,
+          54
+        ],
+        [
+          0.0,
+          54
+        ],
+        [
+          0.0,
+          54
+        ],
+        [
+          18.5,
+          54
+        ],
+        [
+          64.2,
+          54
+        ],
+        [
+          98.2,
+          54
+        ],
+        [
+          147.3,
+          62
+        ],
+        [
+          181.9,
+          98
+        ],
+        [
+          220.0,
+          116
+        ],
+        [
+          260.9,
+          128
+        ],
+        [
+          292.1,
+          138
+        ],
+        [
+          323.1,
+          142
+        ],
+        [
+          348.8,
+          144
+        ],
+        [
+          372.0,
+          146
+        ],
+        [
+          393.1,
+          146
+        ],
+        [
+          415.5,
+          146
+        ],
+        [
+          439.8,
+          148
+        ],
+        [
+          462.0,
+          148
+        ],
+        [
+          482.6,
+          148
+        ],
+        [
+          506.5,
+          150
+        ],
+        [
+          528.0,
+          150
+        ],
+        [
+          549.7,
+          150
+        ],
+        [
+          571.8,
+          150
+        ],
+        [
+          592.9,
+          150
+        ],
+        [
+          613.7,
+          150
+        ],
+        [
+          636.6,
+          150
+        ],
+        [
+          657.4,
+          150
+        ],
+        [
+          679.3,
+          150
+        ],
+        [
+          703.1,
+          150
+        ],
+        [
+          723.4,
+          150
+        ],
+        [
+          749.5,
+          150
+        ],
+        [
+          773.6,
+          150
+        ],
+        [
+          801.8,
+          150
+        ],
+        [
+          826.4,
+          150
+        ],
+        [
+          848.1,
+          150
+        ],
+        [
+          871.6,
+          150
+        ],
+        [
+          892.8,
+          150
+        ],
+        [
+          916.4,
+          150
+        ],
+        [
+          937.5,
+          150
+        ],
+        [
+          960.5,
+          150
+        ],
+        [
+          981.4,
+          150
+        ],
+        [
+          1002.7,
+          150
+        ],
+        [
+          1023.9,
+          150
+        ],
+        [
+          1044.6,
+          150
+        ],
+        [
+          1065.7,
+          150
+        ],
+        [
+          1087.8,
+          150
+        ],
+        [
+          1110.6,
+          150
+        ],
+        [
+          1130.9,
+          150
+        ],
+        [
+          1153.7,
+          150
+        ],
+        [
+          1174.7,
+          150
+        ],
+        [
+          1195.5,
+          150
+        ],
+        [
+          1216.3,
+          150
+        ],
+        [
+          1238.5,
+          150
+        ],
+        [
+          1259.7,
+          150
+        ],
+        [
+          1280.1,
+          150
+        ],
+        [
+          1302.1,
+          150
+        ],
+        [
+          1323.2,
+          150
+        ],
+        [
+          1347.5,
+          150
+        ],
+        [
+          1369.1,
+          150
+        ],
+        [
+          1391.8,
+          150
+        ],
+        [
+          1414.5,
+          150
+        ],
+        [
+          1436.9,
+          150
+        ],
+        [
+          1459.1,
+          150
+        ],
+        [
+          1479.1,
+          150
+        ],
+        [
+          1499.7,
+          150
+        ],
+        [
+          1523.7,
+          150
+        ],
+        [
+          1543.8,
+          150
+        ],
+        [
+          1564.1,
+          150
+        ],
+        [
+          1585.9,
+          150
+        ],
+        [
+          1608.6,
+          150
+        ],
+        [
+          1630.6,
+          150
+        ],
+        [
+          1653.0,
+          150
+        ],
+        [
+          1673.9,
+          150
+        ],
+        [
+          1695.3,
+          150
+        ],
+        [
+          1716.6,
+          150
+        ],
+        [
+          1736.4,
+          150
+        ],
+        [
+          1758.4,
+          150
+        ],
+        [
+          1779.6,
+          150
+        ]
+      ],
+      "pre_widths": [
+        54,
+        54
+      ],
+      "stayed_running": true
+    },
+    "expected_bounds": {
+      "input": {
+        "height": 100,
+        "width": 152,
+        "x": 964,
+        "y": 212
+      },
+      "visual": {
+        "height": 136,
+        "width": 232,
+        "x": 924,
+        "y": 172
+      }
+    },
+    "idle": {
+      "bounds": {
+        "input": {
+          "height": 100,
+          "width": 152,
+          "x": 964,
+          "y": 212
+        },
+        "visual": {
+          "height": 136,
+          "width": 232,
+          "x": 924,
+          "y": 172
+        }
+      },
+      "extent": {
+        "left": 1013,
+        "right": 1066,
+        "rows": 1,
+        "size": [
+          1280,
+          800
+        ],
+        "width": 54
+      },
+      "png": "/tmp/proof-37/frames/01-idle-circle.png"
+    },
+    "quit": {
+      "pid_alive_after": false,
+      "png": "/tmp/proof-37/frames/08-after-quit-desktop.png",
+      "tray_items_after": [],
+      "tray_items_all_after": [],
+      "windows_after": []
+    },
+    "quit_menu": {
+      "bounds_unchanged_while_menu_open": true,
+      "changed_pixels_vs_closed": 4416,
+      "menu_rect_stats": {
+        "near_black_pixels": 0,
+        "non_black_pixels": 4480,
+        "pure_black_pixels": 0,
+        "total_pixels": 4480,
+        "unique_colors": 161
+      },
+      "menu_screen_rect": {
+        "height": 40,
+        "width": 112,
+        "x": 964,
+        "y": 272
+      },
+      "png": "/tmp/proof-37/frames/06-quit-menu-open.png"
+    },
+    "relaunch": {
+      "bounds": {
+        "input": {
+          "height": 100,
+          "width": 152,
+          "x": 964,
+          "y": 212
+        },
+        "visual": {
+          "height": 136,
+          "width": 232,
+          "x": 924,
+          "y": 172
+        }
+      },
+      "extent": {
+        "left": 1013,
+        "right": 1066,
+        "rows": 1,
+        "size": [
+          1280,
+          800
+        ],
+        "width": 54
+      },
+      "launch_window": {
+        "app_id": "Desktop Timer",
+        "pid": 47636,
+        "rect": {
+          "height": 136,
+          "width": 232,
+          "x": 924,
+          "y": 172
+        },
+        "title": ""
+      },
+      "pid": 47636,
+      "png": "/tmp/proof-37/frames/09-relaunch-idle.png",
+      "position_before_launch": {
+        "x": 1040,
+        "y": 240
+      },
+      "text_region_changed_vs_idle_after_reset": 0
+    },
+    "reset_morph_frames": {
+      "frame_files": [
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-00.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-01.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-02.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-03.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-04.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-05.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-06.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-07.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-08.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-09.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-10.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-11.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-12.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-13.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-14.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-15.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-16.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-17.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-18.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-19.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-20.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-21.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-22.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-23.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-24.png",
+        "/tmp/proof-37/outbox/morph-reset-morph/frame-25.png"
+      ],
+      "intermediate_widths": [
+        100,
+        78,
+        66
+      ],
+      "pointer_ack_after_ms": 234.7,
+      "post_frames": [
+        [
+          0.0,
+          150
+        ],
+        [
+          0.0,
+          150
+        ],
+        [
+          0.0,
+          150
+        ],
+        [
+          2.0,
+          150
+        ],
+        [
+          50.7,
+          150
+        ],
+        [
+          100.9,
+          150
+        ],
+        [
+          155.4,
+          150
+        ],
+        [
+          214.7,
+          150
+        ],
+        [
+          271.4,
+          100
+        ],
+        [
+          323.3,
+          78
+        ],
+        [
+          379.7,
+          66
+        ],
+        [
+          422.3,
+          62
+        ],
+        [
+          460.2,
+          58
+        ],
+        [
+          502.3,
+          56
+        ],
+        [
+          553.4,
+          56
+        ],
+        [
+          639.2,
+          54
+        ],
+        [
+          704.8,
+          54
+        ],
+        [
+          798.4,
+          54
+        ],
+        [
+          911.9,
+          54
+        ],
+        [
+          1024.9,
+          54
+        ],
+        [
+          1093.9,
+          54
+        ],
+        [
+          1158.0,
+          54
+        ],
+        [
+          1254.2,
+          54
+        ],
+        [
+          1316.8,
+          54
+        ],
+        [
+          1382.4,
+          54
+        ],
+        [
+          1562.7,
+          54
+        ]
+      ],
+      "pre_widths": [
+        150,
+        150
+      ]
+    },
+    "reset_public_click": {
+      "bounds": {
+        "input": {
+          "height": 100,
+          "width": 152,
+          "x": 964,
+          "y": 212
+        },
+        "visual": {
+          "height": 136,
+          "width": 232,
+          "x": 924,
+          "y": 172
+        }
+      },
+      "extent": {
+        "left": 1013,
+        "right": 1066,
+        "rows": 1,
+        "size": [
+          1280,
+          800
+        ],
+        "width": 54
+      },
+      "png": "/tmp/proof-37/frames/05-reset-idle-public-click.png",
+      "text_region_changed_vs_running": 2110
+    },
+    "running_elapsed_ticking": {
+      "changed_pixels_in_text_region": 77,
+      "extent": {
+        "left": 965,
+        "right": 1114,
+        "rows": 1,
+        "size": [
+          1280,
+          800
+        ],
+        "width": 150
+      },
+      "later_png": "/tmp/proof-37/frames/04-running-capsule-later.png"
+    },
+    "start_morph_frames": {
+      "first_growth_t_ms": 177.1,
+      "frame_files": [
+        "/tmp/proof-37/outbox/morph-start-morph/frame-00.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-01.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-02.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-03.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-04.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-05.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-06.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-07.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-08.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-09.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-10.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-100.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-101.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-11.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-12.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-13.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-14.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-15.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-16.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-17.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-18.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-19.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-20.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-21.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-22.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-23.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-24.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-25.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-26.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-27.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-28.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-29.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-30.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-31.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-32.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-33.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-34.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-35.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-36.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-37.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-38.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-39.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-40.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-41.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-42.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-43.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-44.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-45.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-46.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-47.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-48.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-49.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-50.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-51.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-52.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-53.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-54.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-55.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-56.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-57.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-58.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-59.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-60.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-61.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-62.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-63.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-64.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-65.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-66.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-67.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-68.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-69.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-70.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-71.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-72.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-73.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-74.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-75.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-76.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-77.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-78.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-79.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-80.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-81.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-82.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-83.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-84.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-85.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-86.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-87.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-88.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-89.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-90.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-91.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-92.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-93.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-94.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-95.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-96.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-97.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-98.png",
+        "/tmp/proof-37/outbox/morph-start-morph/frame-99.png"
+      ],
+      "intermediate_widths": [
+        98,
+        104,
+        114,
+        120,
+        126,
+        132,
+        134,
+        138
+      ],
+      "pointer_ack_after_ms": 224.7,
+      "post_frames": [
+        [
+          0.0,
+          54
+        ],
+        [
+          0.0,
+          54
+        ],
+        [
+          0.0,
+          54
+        ],
+        [
+          0.0,
+          54
+        ],
+        [
+          0.0,
+          54
+        ],
+        [
+          0.0,
+          54
+        ],
+        [
+          0.0,
+          54
+        ],
+        [
+          0.0,
+          54
+        ],
+        [
+          0.0,
+          54
+        ],
+        [
+          15.4,
+          54
+        ],
+        [
+          32.6,
+          54
+        ],
+        [
+          51.2,
+          54
+        ],
+        [
+          68.2,
+          54
+        ],
+        [
+          86.6,
+          54
+        ],
+        [
+          105.0,
+          54
+        ],
+        [
+          123.1,
+          54
+        ],
+        [
+          141.7,
+          54
+        ],
+        [
+          159.8,
+          54
+        ],
+        [
+          177.1,
+          62
+        ],
+        [
+          195.5,
+          62
+        ],
+        [
+          215.1,
+          98
+        ],
+        [
+          235.1,
+          104
+        ],
+        [
+          253.4,
+          114
+        ],
+        [
+          273.1,
+          120
+        ],
+        [
+          292.4,
+          126
+        ],
+        [
+          310.1,
+          132
+        ],
+        [
+          327.7,
+          134
+        ],
+        [
+          346.2,
+          138
+        ],
+        [
+          364.0,
+          140
+        ],
+        [
+          383.7,
+          142
+        ],
+        [
+          402.2,
+          144
+        ],
+        [
+          421.4,
+          146
+        ],
+        [
+          441.1,
+          146
+        ],
+        [
+          460.1,
+          148
+        ],
+        [
+          478.9,
+          148
+        ],
+        [
+          498.6,
+          148
+        ],
+        [
+          517.9,
+          148
+        ],
+        [
+          536.2,
+          150
+        ],
+        [
+          554.3,
+          150
+        ],
+        [
+          574.0,
+          150
+        ],
+        [
+          592.2,
+          150
+        ],
+        [
+          610.8,
+          150
+        ],
+        [
+          629.0,
+          150
+        ],
+        [
+          648.5,
+          150
+        ],
+        [
+          666.5,
+          150
+        ],
+        [
+          683.3,
+          150
+        ],
+        [
+          700.4,
+          150
+        ],
+        [
+          718.7,
+          150
+        ],
+        [
+          737.3,
+          150
+        ],
+        [
+          756.5,
+          150
+        ],
+        [
+          774.4,
+          150
+        ],
+        [
+          793.2,
+          150
+        ],
+        [
+          813.2,
+          150
+        ],
+        [
+          832.5,
+          150
+        ],
+        [
+          852.1,
+          150
+        ],
+        [
+          871.2,
+          150
+        ],
+        [
+          889.3,
+          150
+        ],
+        [
+          908.1,
+          150
+        ],
+        [
+          927.8,
+          150
+        ],
+        [
+          946.6,
+          150
+        ],
+        [
+          965.7,
+          150
+        ],
+        [
+          985.3,
+          150
+        ],
+        [
+          1004.6,
+          150
+        ],
+        [
+          1022.3,
+          150
+        ],
+        [
+          1042.2,
+          150
+        ],
+        [
+          1061.0,
+          150
+        ],
+        [
+          1079.4,
+          150
+        ],
+        [
+          1099.9,
+          150
+        ],
+        [
+          1118.0,
+          150
+        ],
+        [
+          1135.4,
+          150
+        ],
+        [
+          1153.9,
+          150
+        ],
+        [
+          1172.0,
+          150
+        ],
+        [
+          1191.6,
+          150
+        ],
+        [
+          1211.7,
+          150
+        ],
+        [
+          1230.2,
+          150
+        ],
+        [
+          1249.0,
+          150
+        ],
+        [
+          1269.8,
+          150
+        ],
+        [
+          1288.7,
+          150
+        ],
+        [
+          1313.3,
+          150
+        ],
+        [
+          1334.5,
+          150
+        ],
+        [
+          1356.8,
+          150
+        ],
+        [
+          1376.7,
+          150
+        ],
+        [
+          1397.3,
+          150
+        ],
+        [
+          1416.0,
+          150
+        ],
+        [
+          1435.4,
+          150
+        ],
+        [
+          1457.4,
+          150
+        ],
+        [
+          1480.1,
+          150
+        ],
+        [
+          1502.8,
+          150
+        ],
+        [
+          1521.7,
+          150
+        ],
+        [
+          1543.2,
+          150
+        ],
+        [
+          1563.2,
+          150
+        ],
+        [
+          1583.5,
+          150
+        ],
+        [
+          1604.2,
+          150
+        ],
+        [
+          1624.7,
+          150
+        ],
+        [
+          1645.7,
+          150
+        ],
+        [
+          1667.0,
+          150
+        ],
+        [
+          1686.3,
+          150
+        ],
+        [
+          1707.9,
+          150
+        ],
+        [
+          1730.0,
+          150
+        ],
+        [
+          1754.8,
+          150
+        ],
+        [
+          1774.0,
+          150
+        ],
+        [
+          1793.1,
+          150
+        ]
+      ],
+      "pre_widths": [
+        54,
+        54
+      ]
+    },
+    "start_public_click": {
+      "bounds": {
+        "input": {
+          "height": 100,
+          "width": 152,
+          "x": 964,
+          "y": 212
+        },
+        "visual": {
+          "height": 136,
+          "width": 232,
+          "x": 924,
+          "y": 172
+        }
+      },
+      "click_returned_seconds": 0.501,
+      "immediate_frame": {
+        "at_seconds": 1.347,
+        "extent": {
+          "left": 965,
+          "right": 1114,
+          "rows": 1,
+          "size": [
+            1280,
+            800
+          ],
+          "width": 150
+        },
+        "png": "/tmp/proof-37/frames/02-start-immediate.png"
+      },
+      "running_frame": {
+        "at_seconds": 2.637,
+        "extent": {
+          "left": 965,
+          "right": 1114,
+          "rows": 1,
+          "size": [
+            1280,
+            800
+          ],
+          "width": 150
+        },
+        "png": "/tmp/proof-37/frames/03-running-capsule-public-click.png"
+      }
+    },
+    "tray": {
+      "app_items": [
+        {
+          "category": "ApplicationStatus",
+          "id": "chrome_status_icon_1",
+          "item": ":1.4182/StatusNotifierItem",
+          "menu": "/com/canonical/dbusmenu",
+          "process_id": 8080,
+          "status": "Active",
+          "title": ""
+        }
+      ],
+      "panel_frame_png": "/tmp/proof-37/frames/07-running-with-tray.png",
+      "watcher": {
+        "host_registered": true,
+        "hosts": [
+          "org.kde.StatusNotifierHost-102"
+        ],
+        "items": [
+          {
+            "category": "ApplicationStatus",
+            "id": "chrome_status_icon_1",
+            "item": ":1.4182/StatusNotifierItem",
+            "menu": "/com/canonical/dbusmenu",
+            "process_id": 8080,
+            "status": "Active",
+            "title": ""
+          }
+        ],
+        "watcher_owned": true
+      }
+    },
+    "updated_at": "2026-12-21T12:15:53Z"
+  },
+  "transcript": "/tmp/proof-37/transcript.md",
+  "trimmed_frames": 184
+}
