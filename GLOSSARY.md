@@ -37,12 +37,16 @@ _Avoid_: stop, pause, freeze, clear
 ### Forms and geometry
 
 **Circle**:
-The **Widget**'s compact round form, shown while the **Timer** is **Idle**.
+The **Widget**'s compact round form, shown while the **Timer** is **Idle** once no **Morph** is in progress.
 _Avoid_: orb, badge, round button
 
 **Capsule**:
-The **Widget**'s expanded horizontal form, shown while the **Timer** is **Running** and containing the **Running indicator** and **Elapsed**.
+The **Widget**'s expanded horizontal form, shown while the **Timer** is **Running** and through a collapse **Morph** until it finishes, containing the **Running indicator** and **Elapsed**.
 _Avoid_: pill, bar, panel
+
+**Morph**:
+The 480ms animated transition of the **Widget** between the **Circle** and the **Capsule**. During a **Morph** the **Widget** keeps its **Anchor** and the **Input window** stays **Capsule**-shaped; under reduced motion the **Morph** is skipped.
+_Avoid_: animation, expand, collapse, resize
 
 **Anchor**:
 The **Widget**'s fixed centre point, which stays put when the **Widget** changes between **Circle** and **Capsule**.
@@ -111,7 +115,7 @@ The click-through window that draws the **Widget**'s **Surface**, shadow, **Star
 _Avoid_: main window, canvas window, background window
 
 **Input window**:
-The transparent window laid over the **Widget** whose shaped input area covers exactly the visible **Circle** or **Capsule** and, when open, the **Quit** menu; it receives real pointer input, hosts the right-click **Quit** menu, and forwards pointer events to the **Widget**'s renderer. Clicks outside its shaped area are **Click-through** to whatever is beneath.
+The transparent window laid over the **Widget** whose shaped input area covers the **Circle** or **Capsule** (staying **Capsule**-shaped during a **Morph**) and, when open, the **Quit** menu; it receives real pointer input, hosts the right-click **Quit** menu, and forwards pointer events to the **Widget**'s renderer. Clicks outside its shaped area are **Click-through** to whatever is beneath.
 _Avoid_: input surface, overlay, hit window, shield window
 
 **Click-through**:

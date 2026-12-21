@@ -15,7 +15,7 @@ import {
   capsuleWidgetSize,
   inputShapeRects,
   inputWindowBounds,
-  menuLayout,
+  quitMenuRect,
 } from './widget-geometry';
 import type { WidgetForm } from './widget-geometry';
 
@@ -119,7 +119,7 @@ export function createWidgetWindow(rememberedPosition: Point | null): WidgetWind
     if (input.isDestroyed()) {
       return;
     }
-    input.webContents.send(IPC_CHANNELS.menuLayout, menuOpen ? menuLayout() : null);
+    input.webContents.send(IPC_CHANNELS.menuLayout, menuOpen ? quitMenuRect() : null);
   };
 
   const closeContextMenu = (): void => {
@@ -163,13 +163,12 @@ export function createWidgetWindow(rememberedPosition: Point | null): WidgetWind
     if (status === timerStatus) {
       return;
     }
-    const menuWasOpen = menuOpen;
-    menuOpen = false;
     timerStatus = status;
     morphing = status === 'idle';
-    applyInputShape();
-    if (menuWasOpen) {
-      sendMenuLayout();
+    if (menuOpen) {
+      closeContextMenu();
+    } else {
+      applyInputShape();
     }
   };
 

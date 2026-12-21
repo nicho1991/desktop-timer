@@ -11,11 +11,17 @@ import {
   capsuleWidgetSize,
   inputShapeRects,
   inputWindowBounds,
-  menuLayout,
+  quitMenuRect,
   widgetShapeRects,
 } from '../src/main/widget-geometry';
 import type { Rectangle } from '../src/main/widget-geometry';
 import { anchorOfBounds } from '../src/shared/geometry';
+
+function covers(rects: Rectangle[], x: number, y: number): boolean {
+  return rects.some(
+    (rect) => x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height,
+  );
+}
 
 describe('capsuleWidgetSize', () => {
   it('keeps the fixed Visual window Capsule-sized with its transparent shadow margin', () => {
@@ -71,25 +77,19 @@ describe('inputWindowBounds', () => {
   });
 });
 
-describe('menuLayout', () => {
+describe('quitMenuRect', () => {
   it('lays the Quit menu out below the Capsule inside the fixed Input window', () => {
-    expect(menuLayout()).toEqual({
+    expect(quitMenuRect()).toEqual({
       x: 0,
       y: CAPSULE_HEIGHT + MENU_GAP,
       width: MENU_WIDTH,
       height: MENU_HEIGHT,
     });
-    expect(menuLayout()).toEqual({ x: 0, y: 60, width: 112, height: 40 });
+    expect(quitMenuRect()).toEqual({ x: 0, y: 60, width: 112, height: 40 });
   });
 });
 
 describe('widgetShapeRects', () => {
-  function covers(rects: Rectangle[], x: number, y: number): boolean {
-    return rects.some(
-      (rect) => x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height,
-    );
-  }
-
   it('builds the rounded Circle mask centred inside the fixed Capsule-width Input window', () => {
     const rects = widgetShapeRects('circle');
     const offset = (CAPSULE_WIDTH - IDLE_DIAMETER) / 2;
@@ -173,12 +173,6 @@ describe('widgetShapeRects', () => {
 });
 
 describe('inputShapeRects', () => {
-  function covers(rects: Rectangle[], x: number, y: number): boolean {
-    return rects.some(
-      (rect) => x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height,
-    );
-  }
-
   it('uses the Circle shape alone while Idle with no menu open', () => {
     expect(inputShapeRects('circle', false)).toEqual(widgetShapeRects('circle'));
   });
@@ -190,7 +184,7 @@ describe('inputShapeRects', () => {
   it('adds the Quit menu rectangle to the Circle shape while the menu is open', () => {
     const rects = inputShapeRects('circle', true);
 
-    expect(rects).toEqual([...widgetShapeRects('circle'), menuLayout()]);
+    expect(rects).toEqual([...widgetShapeRects('circle'), quitMenuRect()]);
     expect(covers(rects, 76, 28)).toBe(true);
     expect(covers(rects, 56, 80)).toBe(true);
     expect(covers(rects, 111, 99)).toBe(true);
@@ -201,7 +195,7 @@ describe('inputShapeRects', () => {
   it('adds the Quit menu rectangle to the Capsule shape while the menu is open', () => {
     const rects = inputShapeRects('capsule', true);
 
-    expect(rects).toEqual([...widgetShapeRects('capsule'), menuLayout()]);
+    expect(rects).toEqual([...widgetShapeRects('capsule'), quitMenuRect()]);
     expect(covers(rects, 20, 28)).toBe(true);
     expect(covers(rects, 20, 80)).toBe(true);
     expect(covers(rects, 20, 59)).toBe(false);

@@ -26,12 +26,12 @@ function startedAt(pressInstant: number, interval = INTERVAL): WidgetState {
 }
 
 describe('idleTimer', () => {
-  it('starts Idle with no Start instant and no Debounce', () => {
-    expect(idleTimer()).toEqual({
-      status: 'idle',
-      startInstant: null,
-      debounceUntil: null,
-    });
+  it('starts Idle with no Start instant', () => {
+    const timer = idleTimer();
+
+    expect(timer.status).toBe('idle');
+    expect(timer.startInstant).toBeNull();
+    expect(elapsedMs(timer, 1_000)).toBe(0);
   });
 
   it('reports Elapsed as zero while Idle regardless of the clock', () => {
@@ -46,11 +46,8 @@ describe('clickTimer', () => {
   it('performs Start immediately on a single Idle click and records the press instant', () => {
     const timer = clickTimer(idleTimer(), 1_000, 1_010, INTERVAL);
 
-    expect(timer).toEqual({
-      status: 'running',
-      startInstant: 1_000,
-      debounceUntil: 1_410,
-    });
+    expect(timer.status).toBe('running');
+    expect(timer.startInstant).toBe(1_000);
     expect(elapsedMs(timer, 1_010)).toBe(10);
     expect(elapsedMs(timer, 2_000)).toBe(1_000);
   });
@@ -59,11 +56,8 @@ describe('clickTimer', () => {
     const running = clickTimer(idleTimer(), 1_000, 1_010, INTERVAL);
     const reset = clickTimer(running, 5_000, 5_010, INTERVAL);
 
-    expect(reset).toEqual({
-      status: 'idle',
-      startInstant: null,
-      debounceUntil: 5_410,
-    });
+    expect(reset.status).toBe('idle');
+    expect(reset.startInstant).toBeNull();
     expect(elapsedMs(reset, 10_000)).toBe(0);
   });
 
@@ -72,18 +66,20 @@ describe('clickTimer', () => {
     const ignored = clickTimer(running, 1_200, 1_400, INTERVAL);
 
     expect(ignored).toBe(running);
-    expect(ignored.debounceUntil).toBe(1_410);
     expect(ignored.status).toBe('running');
     expect(ignored.startInstant).toBe(1_000);
+    expect(elapsedMs(ignored, 1_400)).toBe(400);
   });
 
   it('accepts a click completed exactly at the end of the Debounce', () => {
     const running = clickTimer(idleTimer(), 1_000, 1_010, INTERVAL);
     const reset = clickTimer(running, 1_400, 1_410, INTERVAL);
+    const ignoredRestart = clickTimer(reset, 1_500, 1_500, INTERVAL);
 
     expect(reset.status).toBe('idle');
     expect(reset.startInstant).toBeNull();
-    expect(reset.debounceUntil).toBe(1_810);
+    expect(ignoredRestart).toBe(reset);
+    expect(ignoredRestart.status).toBe('idle');
   });
 
   it('ignores a click completed within the Debounce after Reset without extending it', () => {
@@ -93,7 +89,6 @@ describe('clickTimer', () => {
 
     expect(ignored).toBe(reset);
     expect(ignored.status).toBe('idle');
-    expect(ignored.debounceUntil).toBe(5_410);
   });
 
   it('accepts a click after the Debounce even if a prior click was ignored', () => {
@@ -102,7 +97,7 @@ describe('clickTimer', () => {
     const reset = clickTimer(ignored, 1_410, 1_420, INTERVAL);
 
     expect(reset.status).toBe('idle');
-    expect(reset.debounceUntil).toBe(1_820);
+    expect(reset.startInstant).toBeNull();
   });
 });
 
@@ -112,11 +107,8 @@ describe('single-click gestures', () => {
     const released = releaseWidget(pressed, 1_010, INTERVAL);
 
     expect(released.press).toBeNull();
-    expect(released.timer).toEqual({
-      status: 'running',
-      startInstant: 1_000,
-      debounceUntil: 1_410,
-    });
+    expect(released.timer.status).toBe('running');
+    expect(released.timer.startInstant).toBe(1_000);
     expect(elapsedMs(released.timer, 1_010)).toBe(10);
   });
 
@@ -346,7 +338,6 @@ describe.each([200, 250, 400, 600, 1_000])(
 
       expect(started.timer.status).toBe('running');
       expect(started.timer.startInstant).toBe(1_000);
-      expect(started.timer.debounceUntil).toBe(1_010 + interval);
       expect(elapsedMs(started.timer, 1_010)).toBe(10);
       expect(elapsedMs(started.timer, 1_010 + interval + 1_000)).toBe(interval + 1_010);
     });
@@ -396,7 +387,7 @@ describe.each([200, 250, 400, 600, 1_000])(
 
       expect(released.status).toBe('running');
       expect(released.startInstant).toBe(2_000);
-      expect(released.debounceUntil).toBe(2_000 + interval - 1 + interval);
+      expect(elapsedMs(released, 2_000 + interval - 1)).toBe(interval - 1);
     });
 
     it('treats a press-and-hold at the hold threshold as a no-op while Idle', () => {
@@ -405,7 +396,6 @@ describe.each([200, 250, 400, 600, 1_000])(
 
       expect(held.timer).toBe(pressed.timer);
       expect(held.timer.status).toBe('idle');
-      expect(held.timer.debounceUntil).toBeNull();
       expect(elapsedMs(held.timer, 20_000)).toBe(0);
     });
 
