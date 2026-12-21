@@ -13,15 +13,11 @@ import type { Display, Displays } from './position';
 import { rememberPosition } from './position-store';
 import {
   capsuleWidgetSize,
-  idleWidgetSize,
+  inputShapeRects,
   inputWindowBounds,
-  resizeAroundAnchor,
-  widgetShapeRects,
+  quitMenuRect,
 } from './widget-geometry';
-
-const MENU_WIDTH = 112;
-const MENU_HEIGHT = 40;
-const MENU_GAP = 4;
+import type { WidgetForm } from './widget-geometry';
 
 export interface WidgetWindows {
   readonly visual: BrowserWindow;
@@ -84,13 +80,11 @@ export function createWidgetWindow(rememberedPosition: Point | null): WidgetWind
     primary: toDisplay(screen.getPrimaryDisplay()),
     connected: screen.getAllDisplays().map(toDisplay),
   };
-  const visualBounds = windowBoundsAroundAnchor(
-    resolveLaunchPosition(rememberedPosition, displays),
-    idleWidgetSize(),
-  );
+  const launchPosition = resolveLaunchPosition(rememberedPosition, displays);
+  const visualBounds = windowBoundsAroundAnchor(launchPosition, capsuleWidgetSize());
 
   const visual = new BrowserWindow(windowOptions(visualBounds));
-  const input = new BrowserWindow(windowOptions(inputWindowBounds(visualBounds, 'idle')));
+  const input = new BrowserWindow(windowOptions(inputWindowBounds(visualBounds)));
   configureWindow(visual);
   configureWindow(input);
   visual.setIgnoreMouseEvents(true);
@@ -101,43 +95,31 @@ export function createWidgetWindow(rememberedPosition: Point | null): WidgetWind
   let showPending = true;
   let dragStartPosition: Point | null = null;
   let timerStatus: TimerStatus = 'idle';
-
+  let morphing = false;
   let menuOpen = false;
 
-  const syncInputWindow = (): void => {
+  const currentForm = (): WidgetForm =>
+    timerStatus === 'running' || morphing ? 'capsule' : 'circle';
+
+  const applyInputShape = (): void => {
+    if (input.isDestroyed()) {
+      return;
+    }
+    input.setShape(inputShapeRects(currentForm(), menuOpen));
+  };
+
+  const positionInputWindow = (): void => {
     if (input.isDestroyed() || visual.isDestroyed()) {
       return;
     }
-    const widgetBounds = inputWindowBounds(visual.getBounds(), timerStatus);
-    if (!menuOpen) {
-      input.setBounds(widgetBounds);
-      input.setShape(widgetShapeRects(timerStatus));
-      return;
-    }
-    const menuY = widgetBounds.height + MENU_GAP;
-    input.setBounds({
-      x: widgetBounds.x,
-      y: widgetBounds.y,
-      width: Math.max(widgetBounds.width, MENU_WIDTH),
-      height: menuY + MENU_HEIGHT,
-    });
-    input.setShape([
-      ...widgetShapeRects(timerStatus),
-      { x: 0, y: menuY, width: MENU_WIDTH, height: MENU_HEIGHT },
-    ]);
+    input.setBounds(inputWindowBounds(visual.getBounds()));
   };
 
   const sendMenuLayout = (): void => {
     if (input.isDestroyed()) {
       return;
     }
-    const widgetBounds = inputWindowBounds(visual.getBounds(), timerStatus);
-    input.webContents.send(
-      IPC_CHANNELS.menuLayout,
-      menuOpen
-        ? { x: 0, y: widgetBounds.height + MENU_GAP, width: MENU_WIDTH, height: MENU_HEIGHT }
-        : null,
-    );
+    input.webContents.send(IPC_CHANNELS.menuLayout, menuOpen ? quitMenuRect() : null);
   };
 
   const closeContextMenu = (): void => {
@@ -145,11 +127,11 @@ export function createWidgetWindow(rememberedPosition: Point | null): WidgetWind
       return;
     }
     menuOpen = false;
-    syncInputWindow();
+    applyInputShape();
     sendMenuLayout();
   };
 
-  syncInputWindow();
+  applyInputShape();
 
   const showWhenReady = (): void => {
     if (!showPending || !readyToShow || !rendererReady || !inputReady) {
@@ -181,11 +163,24 @@ export function createWidgetWindow(rememberedPosition: Point | null): WidgetWind
     if (status === timerStatus) {
       return;
     }
-    closeContextMenu();
     timerStatus = status;
-    const nextSize = status === 'running' ? capsuleWidgetSize() : idleWidgetSize();
-    visual.setBounds(resizeAroundAnchor(visual.getBounds(), nextSize));
-    syncInputWindow();
+    morphing = status === 'idle';
+    if (menuOpen) {
+      closeContextMenu();
+    } else {
+      applyInputShape();
+    }
+  };
+
+  const onMorphComplete = (event: IpcMainEvent): void => {
+    if (event.sender !== visual.webContents) {
+      return;
+    }
+    if (!morphing) {
+      return;
+    }
+    morphing = false;
+    applyInputShape();
   };
 
   const onDragMove = (event: IpcMainEvent, move: unknown): void => {
@@ -202,7 +197,7 @@ export function createWidgetWindow(rememberedPosition: Point | null): WidgetWind
       x: currentBounds.x + delta.dx,
       y: currentBounds.y + delta.dy,
     });
-    syncInputWindow();
+    positionInputWindow();
   };
 
   const onDragging = (event: IpcMainEvent, isDragging: unknown): void => {
@@ -240,7 +235,7 @@ export function createWidgetWindow(rememberedPosition: Point | null): WidgetWind
       return;
     }
     menuOpen = true;
-    syncInputWindow();
+    applyInputShape();
     sendMenuLayout();
   };
 
@@ -270,6 +265,7 @@ export function createWidgetWindow(rememberedPosition: Point | null): WidgetWind
 
   ipcMain.on(IPC_CHANNELS.rendererReady, onRendererReady);
   ipcMain.on(IPC_CHANNELS.timerStatus, onTimerStatus);
+  ipcMain.on(IPC_CHANNELS.morphComplete, onMorphComplete);
   ipcMain.on(IPC_CHANNELS.dragMove, onDragMove);
   ipcMain.on(IPC_CHANNELS.dragging, onDragging);
   ipcMain.on(IPC_CHANNELS.pointerInput, onPointerInput);
@@ -280,6 +276,7 @@ export function createWidgetWindow(rememberedPosition: Point | null): WidgetWind
   visual.on('closed', () => {
     ipcMain.removeListener(IPC_CHANNELS.rendererReady, onRendererReady);
     ipcMain.removeListener(IPC_CHANNELS.timerStatus, onTimerStatus);
+    ipcMain.removeListener(IPC_CHANNELS.morphComplete, onMorphComplete);
     ipcMain.removeListener(IPC_CHANNELS.dragMove, onDragMove);
     ipcMain.removeListener(IPC_CHANNELS.dragging, onDragging);
     ipcMain.removeListener(IPC_CHANNELS.pointerInput, onPointerInput);

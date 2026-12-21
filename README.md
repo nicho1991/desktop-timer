@@ -6,12 +6,12 @@ Desktop Timer is a small always-on-top desktop **Widget** for KDE Plasma that sh
 
 The **Timer** has two states, **Idle** and **Running**.
 
-- In **Idle** the **Widget** is a compact 56px **Circle** with an **Accent**-coloured **Start icon**. A single click triggers **Start**: the **Widget** expands smoothly into the **Capsule**, which shows **Elapsed** as `H:MM:SS` beside the pulsing **Running indicator**.
-- **Start** waits for the double-click interval after a click while **Idle**, so a double-click while **Idle** is ignored and never triggers **Start**.
-- While **Running**, **Elapsed** is real wall-clock time since **Start**, so it stays accurate through screen lock, suspend, and sleep. A single click while **Running** does nothing.
-- A double-click while **Running** triggers **Reset**, returning the **Widget** to the **Idle** **Circle** with **Elapsed** at zero.
-- Pressing and holding without moving is a **Hold** and changes nothing in either state. Pressing, holding, and moving is a **Drag**: it moves the **Widget** anywhere on the desktop in either state and never changes the **Timer**.
-- The **Widget** grows and shrinks around its fixed **Anchor**, follows the system light and dark colour scheme and the KDE **Accent**, and tones down its expansion and pulse animations when reduced motion is requested in system settings.
+- In **Idle** the **Widget** is a compact 56px **Circle** with an **Accent**-coloured **Start icon**. A single click triggers **Start** on pointer release: the **Widget** begins a smooth 480ms **Morph** into the **Capsule**, which shows **Elapsed** as `H:MM:SS` beside the pulsing **Running indicator**.
+- While **Running**, **Elapsed** is real wall-clock time since **Start**, so it stays accurate through screen lock, suspend, and sleep. A single click while **Running** triggers **Reset** on pointer release, returning the **Widget** to the **Idle** **Circle** with **Elapsed** at zero after the collapse **Morph** finishes.
+- Double-clicking has no special meaning. After each accepted **Start** or **Reset**, a fixed **Debounce** interval (the KDE double-click interval, defaulting to 400ms) ignores further clicks without extending that interval, so the first click acts immediately and an accidental double tap cannot immediately toggle the **Timer** again.
+- Pressing and holding without moving is a **Hold** and changes nothing in either state. Pressing, holding, and moving is a **Drag**: it moves the **Widget** anywhere on the desktop in either state and never changes the **Timer**. A cancelled press also changes nothing.
+- The **Widget** keeps its fixed **Anchor** through every **Morph** in a constant-size **Visual window** and **Input window**: neither window resizes on **Start**, **Reset**, or menu open/close, so there is no black-box flash. The **Input window** uses its shape alone to keep the **Capsule** area clickable during any **Morph**, shrink to the **Circle** hit area only once the **Widget** is fully **Idle**, and add the **Quit** menu rectangle while the menu is open. The transparent margin and the **Visual window** stay **Click-through**.
+- The **Widget** follows the system light and dark colour scheme and the KDE **Accent**. Its idle hover scale (160ms) and **Running indicator** pulse (1.8s) are unchanged, and reduced motion disables the 480ms **Morph** while preserving **Start**, **Reset**, and the correct hit area.
 - Launching the **Widget** again while it is already running does not open a second one.
 - Every launch leaves the **Timer** **Idle** with **Elapsed** at zero. The **Timer**'s state and **Elapsed** are never saved between launches.
 - The **Widget** adds no autostart entry, so it appears only when you launch it. While it runs, the **Tray** sits in the KDE system tray; its menu has **Quit**.
@@ -62,7 +62,7 @@ The **Widget** remembers only its **Position** — where the **Anchor** sits on 
 ## KDE settings
 
 - **Accent**: read from `AccentColor` in the `[General]` group of `~/.config/kdeglobals`. Both a hex value and an `R,G,B` triplet are accepted. When the key is missing or cannot be parsed, the **Widget** falls back to the Breeze light **Accent**, `#3daee9`. The **Accent** colours the **Start icon** and the **Running indicator**.
-- **Double-click interval**: read from `DoubleClickInterval` in the `[KDE]` group of `~/.config/kdeglobals`, in milliseconds, defaulting to 400 when the key is missing or cannot be parsed. That one interval sets how long the **Widget** waits for a second click, the short delay before **Start** from **Idle** so that an **Idle** double-click never triggers **Start**, and the threshold at which pressing without moving becomes a **Hold** rather than a click.
+- **Debounce**: the KDE double-click interval is read from `DoubleClickInterval` in the `[KDE]` group of `~/.config/kdeglobals`, in milliseconds, defaulting to 400 when the key is missing or cannot be parsed. That one interval is the fixed **Debounce** after each accepted **Start** or **Reset**, during which further clicks are ignored without extending it, and the threshold at which pressing without moving becomes a **Hold** rather than a click.
 - Light and dark appearance follows the system colour scheme.
 
 ## XWayland on Wayland
@@ -84,16 +84,17 @@ Use `npm run check` to run the full local check: type checking, linting, formatt
 - `npm run test` — run the unit tests with Vitest.
 - `npm run build` — compile the application and copy static renderer assets.
 - `npm start` — build and run the **Widget**.
-- `npm run smoke` — run the GUI smoke check against the current X display, for example `DISPLAY=:0 npm run smoke`. **Requires explicit handoff / permission:** it drives real X11 input through `scripts/x11-input.py` (XTest) on the live desktop, moving and clicking the real pointer and opening **Widget** and test windows, so run it only after the user explicitly hands over the desktop. It needs `DISPLAY`, `npm`, `xprop`, `gdbus`, `python3` with `libX11` and `libXtst` (for real X11 input through `scripts/x11-input.py`), the local Electron binary, and a Plasma session with `org.kde.StatusNotifierWatcher` available on the session bus. Missing prerequisites fail loudly with the exact missing item instead of skipping checks, and the run ends with an explicit ran/skipped summary. The check activates tray Quit through the StatusNotifierItem `dbusmenu` interface rather than clicking the rendered tray popup. Because both **Widget** windows are unmanaged, a raised override-redirect window could still cover the **Widget**; the smoke check covers a raised normal window and lists this as a known limitation rather than a silent skip.
+- `npm run smoke` — run the GUI smoke check against the current X display, for example `DISPLAY=:0 npm run smoke`. **Requires explicit handoff / permission:** it drives real X11 input through `scripts/x11-input.py` (XTest) on the live desktop, moving and clicking the real pointer and opening **Widget** and test windows, so run it only after the user explicitly hands over the desktop. It needs `DISPLAY`, `npm`, `xprop`, `gdbus`, `python3` with `libX11` and `libXtst` (for real X11 input through `scripts/x11-input.py`), the local Electron binary, and a Plasma session with `org.kde.StatusNotifierWatcher` available on the session bus. Missing prerequisites fail loudly with the exact missing item instead of skipping checks, and the run ends with an explicit ran/skipped summary. The check proves single-click **Start** and **Reset**, the fixed **Debounce**, **Hold**/**Drag** no-ops, **Click-through** outside the shaped **Input window**, the fixed **Visual**/**Input** bounds and shape changes, the 480ms **Morph**, the **Quit** menu from the **Input window**, and tray Quit. It activates tray Quit through the StatusNotifierItem `dbusmenu` interface rather than clicking the rendered tray popup. Because both **Widget** windows are unmanaged, a raised override-redirect window could still cover the **Widget**; the smoke check covers a raised normal window and lists this as a known limitation rather than a silent skip.
 - `npm run check` — typecheck, lint, format check, and tests in one command.
 - `npm run install-desktop` — install the KDE application launcher entry and application icon for this checkout.
 - `npm run uninstall-desktop` — remove the KDE application launcher entry and application icon.
 
 ## Architecture and documentation
 
-- [GLOSSARY.md](GLOSSARY.md) defines the domain vocabulary used in code, tests, and docs, including **Dock**, **Tray**, **Quit**, **Visual window**, and **Input window**.
+- [GLOSSARY.md](GLOSSARY.md) defines the domain vocabulary used in code, tests, and docs, including **Dock**, **Tray**, **Quit**, **Morph**, **Visual window**, and **Input window**.
 - [docs/adr/0001-electron-and-typescript.md](docs/adr/0001-electron-and-typescript.md) records the Electron and TypeScript stack choice.
 - [docs/adr/0002-two-window-input-shield-and-tray.md](docs/adr/0002-two-window-input-shield-and-tray.md) records the two-window input shield and the **Tray**/**Quit** override. Its override of the original issue #2 no-tray requirement is intentional and must not be revived.
+- [docs/adr/0003-constant-size-windows-and-shape-only-input.md](docs/adr/0003-constant-size-windows-and-shape-only-input.md) records the fixed-size **Visual window** and **Input window** bounds and the shape-only **Input window** hit area that supersede ADR-0002's per-state window bounds and resizing.
 
 ## License
 

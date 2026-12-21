@@ -1,8 +1,11 @@
-import { DEFAULT_ACCENT_COLOR, DEFAULT_DOUBLE_CLICK_INTERVAL_MS } from '../shared/defaults.js';
+import {
+  DEFAULT_ACCENT_COLOR,
+  DEFAULT_DOUBLE_CLICK_INTERVAL_MS,
+  MORPH_DURATION_MS,
+} from '../shared/defaults.js';
 import type { Point } from '../shared/geometry.js';
 import type { PointerInput } from '../shared/pointer-input.js';
 import {
-  advanceTimer,
   cancelPress,
   dragWidget,
   elapsedMs,
@@ -15,6 +18,8 @@ import {
 import type { TimerStatus, WidgetState } from '../shared/timer.js';
 
 const TICK_INTERVAL_MS = 1000;
+const MORPH_FALLBACK_MS = MORPH_DURATION_MS + 150;
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
 const widgetElement = document.querySelector<HTMLButtonElement>('#widget');
 const elapsedLookup = document.querySelector<HTMLElement>('#elapsed');
@@ -27,11 +32,17 @@ const widget: HTMLButtonElement = widgetElement;
 const elapsedElement: HTMLElement = elapsedLookup;
 
 document.documentElement.style.setProperty('--accent', DEFAULT_ACCENT_COLOR);
+document.documentElement.style.setProperty('--morph-duration', `${String(MORPH_DURATION_MS)}ms`);
 
 let state: WidgetState = widgetState(idleTimer());
-let doubleClickIntervalMs = DEFAULT_DOUBLE_CLICK_INTERVAL_MS;
-let pendingClickTimeout: number | undefined;
-let tickTimeout: number | undefined;
+let debounceIntervalMs = DEFAULT_DOUBLE_CLICK_INTERVAL_MS;
+interface TimeoutRef {
+  current: number | undefined;
+}
+
+const tickTimeout: TimeoutRef = { current: undefined };
+const morphTimeout: TimeoutRef = { current: undefined };
+let morphPending = false;
 let pressedPointerId: number | null = null;
 
 const HOVERED_ATTRIBUTE = 'data-hovered';
@@ -51,59 +62,72 @@ function render(now: number): void {
     state.timer.status === 'running' ? formatElapsed(elapsedMs(state.timer, now)) : '';
 }
 
-function clearScheduledWork(): void {
-  if (pendingClickTimeout !== undefined) {
-    window.clearTimeout(pendingClickTimeout);
-    pendingClickTimeout = undefined;
-  }
-  if (tickTimeout !== undefined) {
-    window.clearTimeout(tickTimeout);
-    tickTimeout = undefined;
+function clearTimeoutRef(timeout: TimeoutRef): void {
+  if (timeout.current !== undefined) {
+    window.clearTimeout(timeout.current);
+    timeout.current = undefined;
   }
 }
 
+function finishMorph(): void {
+  if (!morphPending) {
+    return;
+  }
+  morphPending = false;
+  clearTimeoutRef(morphTimeout);
+  window.desktopTimer.notifyMorphComplete();
+}
+
+function cancelMorph(): void {
+  morphPending = false;
+  clearTimeoutRef(morphTimeout);
+}
+
+function startMorphToIdle(): void {
+  cancelMorph();
+  if (window.matchMedia(REDUCED_MOTION_QUERY).matches) {
+    window.desktopTimer.notifyMorphComplete();
+    return;
+  }
+  morphPending = true;
+  morphTimeout.current = window.setTimeout(finishMorph, MORPH_FALLBACK_MS);
+}
+
 function schedule(): void {
-  clearScheduledWork();
-  const now = Date.now();
+  clearTimeoutRef(tickTimeout);
 
-  if (state.timer.pendingClickInstant !== null) {
-    const delay = Math.max(0, state.timer.pendingClickInstant + doubleClickIntervalMs - now);
-    pendingClickTimeout = window.setTimeout(() => {
-      pendingClickTimeout = undefined;
-      updateFromClock();
-    }, delay);
+  if (state.timer.status !== 'running') {
+    return;
   }
 
-  if (state.timer.status === 'running') {
-    const elapsed = elapsedMs(state.timer, now);
-    const remainder = elapsed % TICK_INTERVAL_MS;
-    const delay = remainder === 0 ? TICK_INTERVAL_MS : TICK_INTERVAL_MS - remainder;
-    tickTimeout = window.setTimeout(() => {
-      tickTimeout = undefined;
-      updateFromClock();
-    }, delay);
-  }
+  const elapsed = elapsedMs(state.timer, Date.now());
+  const remainder = elapsed % TICK_INTERVAL_MS;
+  const delay = remainder === 0 ? TICK_INTERVAL_MS : TICK_INTERVAL_MS - remainder;
+  tickTimeout.current = window.setTimeout(() => {
+    tickTimeout.current = undefined;
+    updateFromClock();
+  }, delay);
 }
 
 function commit(next: WidgetState, now: number): void {
   const previousStatus = state.timer.status;
   state = next;
   if (state.timer.status !== previousStatus) {
+    if (state.timer.status === 'running') {
+      cancelMorph();
+    }
     notifyStatus(state.timer.status);
+    if (state.timer.status === 'idle') {
+      startMorphToIdle();
+    }
   }
   render(now);
   schedule();
 }
 
 function updateFromClock(): void {
-  const now = Date.now();
-  commit(
-    {
-      timer: advanceTimer(state.timer, now, doubleClickIntervalMs),
-      press: state.press,
-    },
-    now,
-  );
+  render(Date.now());
+  schedule();
 }
 
 function pointerPoint(event: PointerInput): Point {
@@ -144,13 +168,19 @@ function handlePressEnd(event: PointerInput, isCancelled: boolean): void {
   const wasDragging = state.press.isDragging;
   pressedPointerId = null;
   const now = Date.now();
-  const next = isCancelled ? cancelPress(state) : releaseWidget(state, now, doubleClickIntervalMs);
+  const next = isCancelled ? cancelPress(state) : releaseWidget(state, now, debounceIntervalMs);
 
   if (wasDragging) {
     window.desktopTimer.setDragging(false);
   }
   commit(next, now);
 }
+
+widget.addEventListener('transitionend', (event) => {
+  if (morphPending && event.target === widget && event.propertyName === 'width') {
+    finishMorph();
+  }
+});
 
 window.desktopTimer.onPointerInput((event: PointerInput) => {
   switch (event.kind) {
@@ -183,9 +213,9 @@ async function initialise(): Promise<void> {
   }
 
   try {
-    doubleClickIntervalMs = await window.desktopTimer.getDoubleClickInterval();
+    debounceIntervalMs = await window.desktopTimer.getDoubleClickInterval();
   } catch {
-    doubleClickIntervalMs = DEFAULT_DOUBLE_CLICK_INTERVAL_MS;
+    debounceIntervalMs = DEFAULT_DOUBLE_CLICK_INTERVAL_MS;
   }
 
   render(Date.now());
