@@ -23,7 +23,7 @@ The **Timer**'s counting state, entered by a **Start**, in which **Elapsed** inc
 _Avoid_: active, started, on
 
 **Start**:
-The transition from **Idle** to **Running**, triggered by a single click on the **Widget**. It marks the instant from which **Elapsed** is measured.
+The transition from **Idle** to **Running**, triggered by a click on the **Widget** while **Idle** outside a **Debounce**, taking effect on pointer release. It marks the instant from which **Elapsed** is measured.
 _Avoid_: begin, launch
 
 **Elapsed**:
@@ -31,7 +31,7 @@ The real time that has passed since **Start**, shown in hours, minutes, and seco
 _Avoid_: duration, total, time
 
 **Reset**:
-The transition from **Running** back to **Idle**, triggered by double-clicking the **Widget**, which returns **Elapsed** to zero. Quitting or crashing the app also leaves the **Timer** **Idle** on next launch.
+The transition from **Running** back to **Idle**, triggered by a click on the **Widget** while **Running** outside a **Debounce**, taking effect on pointer release. It returns **Elapsed** to zero. Quitting or crashing the app also leaves the **Timer** **Idle** on next launch.
 _Avoid_: stop, pause, freeze, clear
 
 ### Forms and geometry
@@ -57,6 +57,10 @@ _Avoid_: move, reposition, grab, window move
 **Hold**:
 Keeping the **Widget** pressed without moving it, which changes nothing in either state.
 _Avoid_: long press, pause
+
+**Debounce**:
+The fixed interval after a **Start** or **Reset** click during which further clicks on the **Widget** do nothing.
+_Avoid_: cooldown, throttle, double-click
 
 ### Appearance
 
@@ -107,7 +111,7 @@ The click-through window that draws the **Widget**'s **Surface**, shadow, **Star
 _Avoid_: main window, canvas window, background window
 
 **Input window**:
-The transparent, shaped window laid over exactly the visible **Circle** or **Capsule** that receives real pointer input and hosts the right-click **Quit** menu, forwarding pointer events to the **Widget**'s renderer. Clicks outside its shaped area are **Click-through** to whatever is beneath.
+The transparent window laid over the **Widget** whose shaped input area covers exactly the visible **Circle** or **Capsule** and, when open, the **Quit** menu; it receives real pointer input, hosts the right-click **Quit** menu, and forwards pointer events to the **Widget**'s renderer. Clicks outside its shaped area are **Click-through** to whatever is beneath.
 _Avoid_: input surface, overlay, hit window, shield window
 
 **Click-through**:
