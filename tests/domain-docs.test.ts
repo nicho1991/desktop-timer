@@ -11,13 +11,29 @@ function read(relativePath: string): string {
 }
 
 describe('domain documentation', () => {
-  it('defines Tray, Quit, and the two-window input terms in the glossary', () => {
+  it('defines Tray, Quit, Morph, and the two-window input terms in the glossary', () => {
     const glossary = read('GLOSSARY.md');
 
-    for (const term of ['Tray', 'Dock', 'Quit', 'Visual window', 'Input window', 'Click-through']) {
+    for (const term of [
+      'Tray',
+      'Dock',
+      'Quit',
+      'Morph',
+      'Visual window',
+      'Input window',
+      'Click-through',
+    ]) {
       expect(glossary).toContain(`**${term}**:`);
     }
     expect(glossary).toContain('whether the **Timer** is **Idle** or **Running**');
+    expect(glossary).toContain('staying **Capsule**-shaped during a **Morph**');
+  });
+
+  it('uses the Morph term in the README and ADR-0003', () => {
+    expect(read('README.md')).toContain('**Morph**');
+    expect(read('docs/adr/0003-constant-size-windows-and-shape-only-input.md')).toContain(
+      '**Morph**',
+    );
   });
 
   it('documents the Dock pin flow and launcher icon name in the README', () => {

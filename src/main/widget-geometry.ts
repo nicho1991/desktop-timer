@@ -31,7 +31,7 @@ export function inputWindowBounds(windowBounds: Rectangle): Rectangle {
   };
 }
 
-export function menuLayout(): Rectangle {
+export function quitMenuRect(): Rectangle {
   return {
     x: 0,
     y: CAPSULE_HEIGHT + MENU_GAP,
@@ -40,21 +40,24 @@ export function menuLayout(): Rectangle {
   };
 }
 
-function visibleShapeSize(form: WidgetForm): Size {
-  return form === 'capsule'
-    ? { width: CAPSULE_WIDTH, height: CAPSULE_HEIGHT }
-    : { width: IDLE_DIAMETER, height: IDLE_DIAMETER };
+interface FormMetrics {
+  readonly size: Size;
+  readonly offset: Point;
 }
 
-function shapeOffset(form: WidgetForm): Point {
-  return form === 'circle'
-    ? { x: Math.round((CAPSULE_WIDTH - IDLE_DIAMETER) / 2), y: 0 }
-    : { x: 0, y: 0 };
-}
+const FORM_METRICS: Record<WidgetForm, FormMetrics> = {
+  circle: {
+    size: { width: IDLE_DIAMETER, height: IDLE_DIAMETER },
+    offset: { x: Math.round((CAPSULE_WIDTH - IDLE_DIAMETER) / 2), y: 0 },
+  },
+  capsule: {
+    size: { width: CAPSULE_WIDTH, height: CAPSULE_HEIGHT },
+    offset: { x: 0, y: 0 },
+  },
+};
 
 export function widgetShapeRects(form: WidgetForm): Rectangle[] {
-  const size = visibleShapeSize(form);
-  const offset = shapeOffset(form);
+  const { size, offset } = FORM_METRICS[form];
   const radius = Math.min(size.width, size.height) / 2;
   const rects: Rectangle[] = [];
 
@@ -80,5 +83,5 @@ export function widgetShapeRects(form: WidgetForm): Rectangle[] {
 export function inputShapeRects(form: WidgetForm, menuOpen: boolean): Rectangle[] {
   const rects = widgetShapeRects(form);
 
-  return menuOpen ? [...rects, menuLayout()] : rects;
+  return menuOpen ? [...rects, quitMenuRect()] : rects;
 }

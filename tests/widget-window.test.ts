@@ -5,7 +5,7 @@ import { IPC_CHANNELS } from '../src/shared/bridge';
 import {
   inputShapeRects,
   inputWindowBounds,
-  menuLayout,
+  quitMenuRect,
   widgetShapeRects,
 } from '../src/main/widget-geometry';
 
@@ -394,7 +394,7 @@ describe('createWidgetWindow ADR-0003 fixed bounds and shape-only input', () => 
     expect(lastShape(launched)).toEqual(inputShapeRects('circle', true));
     expect(launched.input.webContents.sent.at(-1)).toEqual({
       channel: IPC_CHANNELS.menuLayout,
-      payload: menuLayout(),
+      payload: quitMenuRect(),
     });
 
     closeMenu(launched);
@@ -461,6 +461,20 @@ describe('createWidgetWindow ADR-0003 fixed bounds and shape-only input', () => 
 });
 
 describe('createWidgetWindow Position memory', () => {
+  it('keeps the remembered Position on the fixed Anchor across Start and Reset', () => {
+    const launched = launch();
+
+    setTimerStatus(launched, 'running');
+    setTimerStatus(launched, 'idle');
+    morphComplete(launched);
+    dragging(launched, true);
+    dragMove(launched, 10, -4);
+    dragging(launched, false);
+
+    expect(mocks.rememberPosition).toHaveBeenCalledTimes(1);
+    expect(mocks.rememberPosition).toHaveBeenCalledWith({ x: 970, y: 428 });
+  });
+
   it('remembers the current Position when an ended Drag moved the Widget', () => {
     const launched = launch();
 

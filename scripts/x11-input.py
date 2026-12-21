@@ -122,6 +122,17 @@ for raw_line in sys.stdin:
             number = parts[3] if len(parts) > 3 else '1'
             button(number, True)
             button(number, False)
+        elif command == 'double-click':
+            motion(parts[1], parts[2])
+            number = parts[3] if len(parts) > 3 else '1'
+            button(number, True)
+            button(number, False)
+            first_release = time.monotonic()
+            button(number, True)
+            button(number, False)
+            second_release = time.monotonic()
+            print('gap ' + format((second_release - first_release) * 1000, '.3f'), flush=True)
+            continue
         elif command == 'key':
             keysym = X.XStringToKeysym(parts[1].encode())
             keycode = X.XKeysymToKeycode(ctypes.c_void_p(display), keysym)

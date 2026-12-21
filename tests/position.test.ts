@@ -164,13 +164,6 @@ describe('windowPosition', () => {
     expect(windowPosition(bounds)).toEqual({ x: 400, y: 300 });
   });
 
-  it('keeps the Position fixed while the Timer changes because the Visual window never resizes', () => {
-    const bounds = windowBoundsAroundAnchor({ x: 400, y: 300 }, capsuleWidgetSize());
-
-    expect(windowPosition(bounds)).toEqual({ x: 400, y: 300 });
-    expect(windowPosition({ ...bounds })).toEqual({ x: 400, y: 300 });
-  });
-
   it('reads a Position that survives a round trip through the remembered document', () => {
     const bounds = windowBoundsAroundAnchor({ x: 1291, y: 487 }, capsuleWidgetSize());
 
