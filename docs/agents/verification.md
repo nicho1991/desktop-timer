@@ -4,7 +4,7 @@ Use this for any change that touches the window, rendering, input, tray, or the 
 
 ## Live testing: KDE Sandbox by default
 
-Live GUI, input-injection, and install checks use the KDE Sandbox by default: `../tools/kde-sandbox/kde-harness`, following `../docs/agents/live-desktop-testing.md` and `../docs/agents/kde-sandbox.md`. The Sandbox gives a Nested Desktop with the Plasma panel/tray while leaving the host desktop, config, and input devices untouched; earlier Xvfb/nested-display restrictions for live checks no longer apply. Its documented Desktop Timer proof covers install, launch, click, Running Capsule, panel/tray, and tray registration.
+Live GUI, input-injection, and install checks use the KDE Sandbox by default: `../pocockpit/tools/kde-sandbox/kde-harness`, following `../docs/agents/live-desktop-testing.md` and `../pocockpit/docs/agents/kde-sandbox.md`. The Sandbox gives a Nested Desktop with the Plasma panel/tray while leaving the host desktop, config, and input devices untouched; earlier Xvfb/nested-display restrictions for live checks no longer apply. The toolset ships a generic clean Fedora 43 KDE desktop proof (`../pocockpit/tools/kde-sandbox/proofs/kde-desktop.py`) that launches no app; drive Desktop Timer journeys through the harness.
 
 Host desktop is fallback only: for host-specific or OS-level claims the Sandbox cannot prove, or when the Sandbox cannot run (missing rootless Podman or `/dev/dri/renderD128`). Fallback still requires explicit handoff and the host safety rules in `../docs/agents/live-desktop-testing.md`. Before any live GUI test on the user's display that moves or clicks the pointer, types, launches helper apps or extra windows, steals focus, or takes screenshots, the agent must ask the user for permission, state the commands and actions it will perform, and wait for an explicit handoff. Without that handoff, only headless work is allowed: builds, typecheck, lint, unit tests, and static checks.
 
@@ -12,7 +12,7 @@ Host desktop is fallback only: for host-specific or OS-level claims the Sandbox 
 
 ## Required before opening a PR
 
-1. **Run live checks in the KDE Sandbox by default.** Use the harness or the Desktop Timer proof to exercise real input, hit-testing, and state. `npm run smoke` drives the running **Widget** with real X11 input through `scripts/x11-input.py` (XTest), including clicks, dragging, and hit-testing over another window, but it is a host-desktop fallback: ask first, state the command and actions, and run it only once the user explicitly hands over the desktop, for example:
+1. **Run live checks in the KDE Sandbox by default.** Use the harness to exercise real input, hit-testing, and state. `npm run smoke` drives the running **Widget** with real X11 input through `scripts/x11-input.py` (XTest), including clicks, dragging, and hit-testing over another window, but it is a host-desktop fallback: ask first, state the command and actions, and run it only once the user explicitly hands over the desktop, for example:
    ```sh
    DISPLAY=:0 npm run smoke
    ```
