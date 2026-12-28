@@ -34,6 +34,10 @@ _Avoid_: duration, total, time
 The transition from **Running** back to **Idle**, triggered by a click on the **Widget** while **Running** outside a **Debounce**, taking effect on pointer release. It returns **Elapsed** to zero. Quitting or crashing the app also leaves the **Timer** **Idle** on next launch.
 _Avoid_: stop, pause, freeze, clear
 
+**Update**:
+Replacement of Desktop Timer's installed code with the latest code on the repository's default branch, followed by a relaunch into it. An **Update** applies only while the **Timer** is **Idle**, so it never resets **Elapsed**.
+_Avoid_: upgrade, auto-update, patch
+
 ### Forms and geometry
 
 **Circle**:
